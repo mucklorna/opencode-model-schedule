@@ -33,9 +33,37 @@ const statusSchema = {
     totalRules: { type: "number" },
     warnings: { type: "array", items: { type: "string" } },
     error: { anyOf: [{ type: "string" }, { type: "null" }] },
+    issues: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          level: { type: "string", enum: ["error", "warning"] },
+          code: { type: "string" },
+          message: { type: "string" },
+          path: { type: "string" },
+        },
+        required: ["level", "code", "message"],
+        additionalProperties: false,
+      },
+    },
+    state: { type: "string", enum: ["ok", "missing", "invalid"] },
+    lastGoodKept: { type: "boolean" },
     updatedAt: { type: "string" },
   },
-  required: ["scheduleFile", "current", "nextBoundary", "rules", "totalRules", "warnings", "error", "updatedAt"],
+  required: [
+    "scheduleFile",
+    "current",
+    "nextBoundary",
+    "rules",
+    "totalRules",
+    "warnings",
+    "error",
+    "issues",
+    "state",
+    "lastGoodKept",
+    "updatedAt",
+  ],
   additionalProperties: false,
 } as const;
 

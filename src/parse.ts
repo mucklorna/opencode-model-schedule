@@ -1,4 +1,4 @@
-import { parseJsonc } from "./jsonc.ts";
+import { parseJsoncFriendly } from "./jsonc.ts";
 import {
   isValidDateString,
   isValidIanaTimeZone,
@@ -271,26 +271,31 @@ export function parseSchedule(text: string, sourceFile?: string): ParseResult {
   const base = sourceFile ? { sourceFile } : {};
   let raw: unknown;
   try {
-    raw = parseJsonc(text);
+    raw = parseJsoncFriendly(text);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    diagnostics.push(`cannot parse schedule JSON: ${message}`);
-    return { schedule: { rules: [], ...base }, diagnostics };
+    const diagnostic = `invalid JSON in the schedule file: ${message}`;
+    diagnostics.push(diagnostic);
+    return { schedule: { rules: [], ...base }, diagnostics, error: { code: "invalid-json", message: diagnostic } };
   }
   if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
-    diagnostics.push("schedule root must be an object with a rules array");
-    return { schedule: { rules: [], ...base }, diagnostics };
+    const message = 'the schedule file must be a JSON object with a "rules" array';
+    diagnostics.push(message);
+    return { schedule: { rules: [], ...base }, diagnostics, error: { code: "invalid-schedule", message } };
   }
   const root = raw as Record<string, unknown>;
   const unknownRootKeys = Object.keys(root).filter((key) => key !== "rules");
   for (const key of unknownRootKeys) diagnostics.push(`unknown schedule key "${key}"`);
   if (!Array.isArray(root.rules)) {
-    diagnostics.push('schedule root must contain a "rules" array');
-    return { schedule: { rules: [], ...base }, diagnostics };
+    const message =
+      'the schedule file must contain a "rules" array, e.g. { "rules": [ { "model": { "providerID": "…", "modelID": "…" } } ] }';
+    diagnostics.push(message);
+    return { schedule: { rules: [], ...base }, diagnostics, error: { code: "invalid-schedule", message } };
   }
   if (unknownRootKeys.length > 0) {
-    diagnostics.push("schedule ignored: the root has unknown keys");
-    return { schedule: { rules: [], ...base }, diagnostics };
+    const message = "the schedule file is ignored because the root has unknown keys";
+    diagnostics.push(message);
+    return { schedule: { rules: [], ...base }, diagnostics, error: { code: "invalid-schedule", message } };
   }
   const rules: Rule[] = [];
   root.rules.forEach((item, position) => {
@@ -326,10 +331,10 @@ export function parseOverrideDates(text: string): { dates: string[]; diagnostics
   const diagnostics: string[] = [];
   let raw: unknown;
   try {
-    raw = parseJsonc(text);
+    raw = parseJsoncFriendly(text);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    diagnostics.push(`cannot parse holidays file: ${message}`);
+    diagnostics.push(`invalid JSON in the holidays file: ${message}`);
     return { dates: [], diagnostics };
   }
   const dates: string[] = [];

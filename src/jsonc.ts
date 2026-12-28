@@ -103,3 +103,82 @@ export function parseJsonc(text: string): unknown {
     throw new SyntaxError(message);
   }
 }
+
+/** 1-based line and column of a character offset. */
+function lineColumn(text: string, offset: number): { line: number; column: number } {
+  let line = 1;
+  let lineStart = 0;
+  for (let i = 0; i < offset && i < text.length; i++) {
+    if (text[i] === "\n") {
+      line++;
+      lineStart = i + 1;
+    }
+  }
+  return { line, column: offset - lineStart + 1 };
+}
+
+/** Where the engine says "unexpected end": at the end of the non-whitespace content. */
+function endPosition(text: string): { line: number; column: number } {
+  const trimmed = text.replace(/\s+$/, "");
+  return lineColumn(text, trimmed.length);
+}
+
+/**
+ * Parse JSONC text, reporting failures as a line/column plus a short hint
+ * instead of the engine's raw message.
+ */
+export function parseJsoncFriendly(text: string): unknown {
+  const source = stripJsonc(text).replace(/^\uFEFF/, "");
+  try {
+    return JSON.parse(source);
+  } catch (error) {
+    const raw = error instanceof Error ? error.message : String(error);
+    if (/Expected double-quoted property name|Property name must be a string literal/i.test(raw)) {
+      const at = endPosition(source);
+      throw new SyntaxError(
+        `invalid JSON at line ${at.line}, column ${at.column}: expected a property name in double quotes (check for a trailing comma)`,
+      );
+    }
+    const position = /position (\d+)/i.exec(raw);
+    if (position) {
+      const at = lineColumn(source, Number(position[1]));
+      throw new SyntaxError(`invalid JSON at line ${at.line}, column ${at.column}`);
+    }
+    const expected = /Expected '([^']*)'/.exec(raw);
+    if (expected) {
+      const at = endPosition(source);
+      throw new SyntaxError(`invalid JSON at line ${at.line}, column ${at.column}: expected '${expected[1]}'`);
+    }
+    if (/unterminated/i.test(raw)) {
+      const at = endPosition(source);
+      throw new SyntaxError(`invalid JSON at line ${at.line}, column ${at.column}: unterminated string`);
+    }
+    if (/property name/i.test(raw)) {
+      const at = endPosition(source);
+      throw new SyntaxError(
+        `invalid JSON at line ${at.line}, column ${at.column}: expected a property name in double quotes (check for a trailing comma)`,
+      );
+    }
+    if (/unterminated/i.test(raw) || /unterminated string literal/i.test(raw)) {
+      const at = endPosition(source);
+      throw new SyntaxError(`invalid JSON at line ${at.line}, column ${at.column}: unterminated string`);
+    }
+    const unexpected = /Unexpected token '([^']*)'|unexpected character/i.exec(raw);
+    if (unexpected) {
+      const at = endPosition(source);
+      const token = unexpected[1] ? ` '${unexpected[1]}'` : "";
+      throw new SyntaxError(`invalid JSON at line ${at.line}, column ${at.column}: unexpected token${token}`);
+    }
+    const identifier = /Unexpected identifier "([^"]*)"/i.exec(raw);
+    if (identifier) {
+      const token = identifier[1] ?? "";
+      const at = lineColumn(source, Math.max(0, source.indexOf(token)));
+      throw new SyntaxError(`invalid JSON at line ${at.line}, column ${at.column}: unexpected text "${token}"`);
+    }
+    if (/Unable to parse JSON string/i.test(raw)) {
+      const at = endPosition(source);
+      throw new SyntaxError(`invalid JSON at line ${at.line}, column ${at.column}: unexpected text after the JSON value`);
+    }
+    throw new SyntaxError("invalid JSON");
+  }
+}

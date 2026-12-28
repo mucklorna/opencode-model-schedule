@@ -128,8 +128,11 @@ describe("rpc contract and wiring", () => {
       const cleanup = await plugin.setup(ctx as never);
       const status = (await state.rpc!.status()) as ScheduleStatus;
       expect(status.current).toBeNull();
-      expect(status.error).toContain("schedule file not found");
-      expect(status.warnings.join("\n")).toContain("schedule file not found");
+      expect(status.error).toContain("Schedule file not found");
+      expect(status.warnings).toEqual([]);
+      expect(status.issues[0]).toMatchObject({ level: "error", code: "file-missing" });
+      expect(status.state).toBe("missing");
+      expect(status.lastGoodKept).toBe(false);
       await cleanup?.();
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -146,7 +149,7 @@ describe("rpc contract and wiring", () => {
       expect(status.current).toBeNull();
       expect(status.totalRules).toBe(0);
       expect(status.rules).toBe(0);
-      expect(status.error).toContain("variant");
+      expect(status.issues[0]?.message).toContain("No valid rules");
       await cleanup?.();
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -202,6 +205,9 @@ describe("tui status formatting", () => {
       totalRules: 2,
       warnings: ["holiday data missing"],
       error: null,
+      issues: [{ level: "warning", code: "warning", message: "holiday data missing" }],
+      state: "ok",
+      lastGoodKept: false,
       updatedAt: "2026-01-06T02:00:00.000Z",
     };
     const lines = statusLines(status);
@@ -209,8 +215,36 @@ describe("tui status formatting", () => {
     expect(lines.join("\n")).toContain("Next boundary: 2026-01-06T04:00:00.000Z");
     expect(lines.join("\n")).toContain("Schedule: /tmp/model-schedule.jsonc");
     expect(lines.join("\n")).toContain("Warnings: holiday data missing");
-    expect(statusLines({ ...status, current: null, nextBoundary: null, error: "boom", warnings: [] }).join("\n")).toContain(
-      "default untouched",
-    );
+    expect(
+      statusLines({
+        ...status,
+        current: null,
+        nextBoundary: null,
+        error: "boom",
+        warnings: [],
+        issues: [{ level: "error", code: "file-missing", message: "boom" }],
+        state: "missing",
+      }).join("\n"),
+    ).toContain("Error: boom");
+  });
+
+  test("statusLines shows a hint for a missing file and the last-good notice", () => {
+    const status: ScheduleStatus = {
+      scheduleFile: "/tmp/model-schedule.jsonc",
+      current: { providerID: "Acme", modelID: "peak", ruleIndex: 1 },
+      nextBoundary: "2026-01-06T04:00:00.000Z",
+      rules: 2,
+      totalRules: 2,
+      warnings: [],
+      error: "Schedule file not found: /tmp/model-schedule.jsonc",
+      issues: [{ level: "error", code: "file-missing", message: "Schedule file not found: /tmp/model-schedule.jsonc" }],
+      state: "ok",
+      lastGoodKept: true,
+      updatedAt: "2026-01-06T02:00:00.000Z",
+    };
+    const text = statusLines(status).join("\n");
+    expect(text).toContain("Error: Schedule file not found");
+    expect(text).toContain("Hint: Create the file");
+    expect(text).toContain("The last valid schedule is still active.");
   });
 });

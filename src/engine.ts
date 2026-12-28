@@ -16,7 +16,7 @@ import {
 } from "./holidays.ts";
 import { formatDiagnostic } from "./diagnostics.ts";
 import { watchFile, type WatchHandle } from "./scheduleFile.ts";
-import type { ScheduleStatus } from "./status.ts";
+import type { ScheduleStatus, StatusIssue } from "./status.ts";
 
 /** Result of checking a rule's model against the live model registry. */
 export type ModelCheck = { ok: true } | { ok: false; diagnostic: string };
@@ -114,7 +114,10 @@ export class ModelScheduleEngine {
   private boundaryTimer: (() => void) | undefined;
   private nextBoundaryAt: Date | undefined;
   private totalRules = 0;
+  private issues: StatusIssue[] = [];
   private lastError: string | undefined;
+  private sourceState: "ok" | "missing" | "invalid" = "missing";
+  private lastGoodKept = false;
   private lastUpdatedAt: string | undefined;
   private statusListener: ((status: ScheduleStatus) => void) | undefined;
 
@@ -133,6 +136,7 @@ export class ModelScheduleEngine {
 
   /** Current status for RPC, TUI and GUI. */
   status(): ScheduleStatus {
+    const warnings = [...this.currentWarnings, ...this.syncWarnings].filter((text) => text !== this.lastError);
     return {
       scheduleFile: this.deps.scheduleFile,
       current: this.selected
@@ -145,8 +149,11 @@ export class ModelScheduleEngine {
       nextBoundary: this.nextBoundaryAt ? this.nextBoundaryAt.toISOString() : null,
       rules: this.rules.length,
       totalRules: this.totalRules,
-      warnings: [...this.currentWarnings, ...this.syncWarnings],
+      warnings,
       error: this.lastError ?? null,
+      issues: [...this.issues],
+      state: this.sourceState,
+      lastGoodKept: this.lastGoodKept,
       updatedAt: this.lastUpdatedAt ?? this.now().toISOString(),
     };
   }
@@ -180,6 +187,7 @@ export class ModelScheduleEngine {
       const message = `refresh failed: ${String(error)}`;
       this.lastError = message;
       this.currentWarnings.add(message);
+      this.issues = [{ level: "error", code: "refresh-failed", message }, ...this.issues];
       this.logOnce(message);
       throw error;
     } finally {
@@ -201,38 +209,74 @@ export class ModelScheduleEngine {
   private async refreshInner(): Promise<{ changed: boolean }> {
     const now = this.now();
     this.currentWarnings = new Set();
+    this.issues = [];
     let text: string;
     try {
       text = this.deps.readSchedule ? await this.deps.readSchedule(this.deps.scheduleFile) : await readFile(this.deps.scheduleFile, "utf8");
     } catch (error) {
       const code = (error as NodeJS.ErrnoException)?.code;
-      const message =
-        code === "ENOENT"
-          ? `schedule file not found: ${this.deps.scheduleFile} (the default model is left untouched)`
-          : `cannot read schedule file ${this.deps.scheduleFile}: ${String(error)}`;
-      this.lastError = message;
-      this.warnCurrent(message);
+      const missing = code === "ENOENT";
+      const message = missing
+        ? `Schedule file not found: ${this.deps.scheduleFile}`
+        : `Cannot read the schedule file: ${this.deps.scheduleFile}`;
+      this.setFailure({
+        level: "error",
+        code: missing ? "file-missing" : "file-unreadable",
+        message,
+        path: this.deps.scheduleFile,
+      });
       if (!this.hasGoodSchedule) {
         this.rules = [];
         this.holidays = EMPTY_HOLIDAYS;
         this.overrides = new Map();
         this.totalRules = 0;
         this.applySelection(undefined);
+        this.sourceState = missing ? "missing" : "invalid";
+        this.lastGoodKept = false;
+      } else {
+        this.lastGoodKept = true;
       }
       return { changed: false };
     }
-    this.lastError = undefined;
 
     const parsed = parseSchedule(text, this.deps.scheduleFile);
-    for (const diagnostic of parsed.diagnostics) this.warnCurrent(diagnostic);
-    if (parsed.schedule.rules.length === 0) {
-      this.lastError = parsed.diagnostics[0] ?? "schedule has no valid rules";
-      if (this.hasGoodSchedule) return { changed: false };
+    if (parsed.error) {
+      this.setFailure({ level: "error", code: parsed.error.code, message: parsed.error.message, path: this.deps.scheduleFile });
+      if (this.hasGoodSchedule) {
+        this.lastGoodKept = true;
+        this.sourceState = "ok";
+        return { changed: false };
+      }
       this.totalRules = 0;
       this.rules = [];
       this.holidays = EMPTY_HOLIDAYS;
       this.overrides = new Map();
       this.applySelection(undefined);
+      this.sourceState = "invalid";
+      this.lastGoodKept = false;
+      return { changed: false };
+    }
+    this.lastError = undefined;
+    this.lastGoodKept = false;
+    this.sourceState = "ok";
+    for (const diagnostic of parsed.diagnostics) this.warnCurrent(diagnostic);
+    if (parsed.schedule.rules.length === 0) {
+      this.setFailure({
+        level: "error",
+        code: "no-valid-rules",
+        message: "No valid rules in the schedule file — every rule is invalid; the default model is left untouched",
+        path: this.deps.scheduleFile,
+      });
+      if (this.hasGoodSchedule) {
+        this.lastGoodKept = true;
+        return { changed: false };
+      }
+      this.totalRules = 0;
+      this.rules = [];
+      this.holidays = EMPTY_HOLIDAYS;
+      this.overrides = new Map();
+      this.applySelection(undefined);
+      this.sourceState = "invalid";
       return { changed: false };
     }
 
@@ -247,13 +291,21 @@ export class ModelScheduleEngine {
     }
     if (this.disposed) return { changed: false };
     if (validRules.length === 0) {
-      this.lastError = "no valid rules: every rule references an unavailable provider or model";
-      if (this.hasGoodSchedule) return { changed: false };
+      this.setFailure({
+        level: "error",
+        code: "no-valid-rules",
+        message: "No rule matches an available provider and model — the default model is left untouched",
+      });
+      if (this.hasGoodSchedule) {
+        this.lastGoodKept = true;
+        return { changed: false };
+      }
       this.totalRules = parsed.schedule.rules.length;
       this.rules = [];
       this.holidays = EMPTY_HOLIDAYS;
       this.overrides = new Map();
       this.applySelection(undefined);
+      this.sourceState = "invalid";
       return { changed: false };
     }
 
@@ -422,9 +474,16 @@ export class ModelScheduleEngine {
     this.kickHolidaySync(pending.rules, this.now());
   }
 
+  private setFailure(issue: StatusIssue): void {
+    this.issues = [issue, ...this.issues];
+    this.lastError = issue.message;
+    this.logOnce(issue.message);
+  }
+
   /** Add a warning to the current status and print it once per distinct text. */
   private warnCurrent(text: string): void {
     this.currentWarnings.add(text);
+    this.issues.push({ level: "warning", code: "warning", message: text });
     this.logOnce(text);
   }
 

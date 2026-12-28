@@ -150,7 +150,7 @@ describe("engine", () => {
       const result = await h.engine.refresh("file");
       expect(result.changed).toBe(false);
       expect(h.engine.currentModel()?.modelID).toBe("peak");
-      expect(h.warnings.join("\n")).toContain("cannot parse schedule JSON");
+      expect(h.warnings.join("\n")).toContain("invalid JSON in the schedule file");
       h.setSchedule(`{ "rules": [ { "model": { "providerID": "Acme", "modelID": "fallback" } } ] }`);
       const fixed = await h.engine.refresh("file");
       expect(fixed.changed).toBe(true);
@@ -166,7 +166,7 @@ describe("engine", () => {
       const result = await h.engine.refresh("startup");
       expect(result.changed).toBe(false);
       expect(h.engine.currentModel()).toBeUndefined();
-      expect(h.warnings.join("\n")).toContain("schedule file not found");
+      expect(h.warnings.join("\n")).toContain("Schedule file not found");
       expect(h.timers.boundary()).toBeDefined();
     } finally {
       cleanup(h);
@@ -545,7 +545,7 @@ describe("engine", () => {
         timers.fireBoundary();
         await new Promise((resolve) => setTimeout(resolve, 30));
         expect(engine.currentModel()?.modelID).toBe("peak");
-        expect(engine.status().error).toContain("schedule file not found");
+        expect(engine.status().error).toContain("Schedule file not found");
         expect(timers.boundary()).toBeDefined();
       } finally {
         engine.dispose();
@@ -574,7 +574,7 @@ describe("engine", () => {
       expect(h.engine.status().rules).toBe(2);
       expect(h.engine.status().totalRules).toBe(2);
       expect(h.engine.status().warnings.join("\n")).toContain("not available");
-      expect(h.engine.status().error).toContain("no valid rules");
+      expect(h.engine.status().error).toContain("No rule matches an available provider and model");
     } finally {
       cleanup(h);
     }
@@ -605,7 +605,9 @@ describe("engine", () => {
       expect(h.engine.currentModel()?.modelID).toBe("peak");
       expect(h.engine.status().warnings.join("\n")).toContain("variant");
       expect(h.engine.status().totalRules).toBe(2);
-      expect(h.engine.status().error).toContain("variant");
+      expect(h.engine.status().error).toContain("No valid rules");
+      expect(h.engine.status().lastGoodKept).toBe(true);
+      expect(h.engine.status().issues.map((issue) => issue.code)).toContain("no-valid-rules");
 
       h.setSchedule(peakSchedule);
       await h.engine.refresh("file");
@@ -750,7 +752,7 @@ describe("engine", () => {
       expect(status.current).toBeNull();
       expect(status.rules).toBe(0);
       expect(status.totalRules).toBe(2);
-      expect(status.error).toBe("no valid rules: every rule references an unavailable provider or model");
+      expect(status.error).toBe("No rule matches an available provider and model — the default model is left untouched");
     } finally {
       cleanup(h);
     }

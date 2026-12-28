@@ -11,6 +11,9 @@ const sampleStatus: ScheduleStatus = {
   totalRules: 2,
   warnings: [],
   error: null,
+  issues: [],
+  state: "ok",
+  lastGoodKept: false,
   updatedAt: "2026-01-06T02:00:00.000Z",
 };
 
@@ -151,6 +154,7 @@ describe("tui part", () => {
       nextBoundary: null,
       error: "boom",
       warnings: ["w"],
+      issues: [{ level: "warning", code: "warning", message: "w" }],
     }).join("\n");
     expect(lines).toContain("default untouched");
     expect(lines).toContain("Next boundary: none");

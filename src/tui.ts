@@ -4,7 +4,7 @@
  */
 import { Plugin } from "@opencode/plugin/tui";
 import { ModelSchedule } from "./rpc.ts";
-import type { ScheduleStatus } from "./status.ts";
+import { issueHint, type ScheduleStatus } from "./status.ts";
 
 export function describeError(error: unknown): string {
   if (error instanceof Error) return error.message;
@@ -29,14 +29,28 @@ export function statusLines(status: ScheduleStatus): string[] {
   const lines: string[] = [];
   if (status.current) {
     lines.push(`Model: ${status.current.providerID}/${status.current.modelID} (rule ${status.current.ruleIndex})`);
-  } else {
+  } else if (status.state === "ok") {
     lines.push("Model: default untouched (no matching rule)");
+  } else {
+    lines.push("Model: default untouched (no schedule applied)");
   }
   lines.push(`Rules: ${status.rules}/${status.totalRules} valid`);
   lines.push(status.nextBoundary ? `Next boundary: ${status.nextBoundary}` : "Next boundary: none");
+  const errors = status.issues.filter((issue) => issue.level === "error");
+  const warnings = status.issues.filter((issue) => issue.level === "warning");
+  if (errors.length > 0) {
+    for (const issue of errors) {
+      lines.push(`Error: ${issue.message}`);
+      const hint = issueHint(issue);
+      if (hint) lines.push(`  Hint: ${hint}`);
+    }
+  } else if (status.error) {
+    lines.push(`Error: ${status.error}`);
+  }
+  if (status.lastGoodKept) lines.push("The last valid schedule is still active.");
+  const warningTexts = warnings.length > 0 ? warnings.map((issue) => issue.message) : status.warnings;
+  if (warningTexts.length > 0) lines.push(`Warnings: ${warningTexts.join("; ")}`);
   lines.push(`Schedule: ${status.scheduleFile}`);
-  if (status.error) lines.push(`Error: ${status.error}`);
-  if (status.warnings.length > 0) lines.push(`Warnings: ${status.warnings.join("; ")}`);
   return lines;
 }
 

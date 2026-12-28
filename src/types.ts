@@ -57,10 +57,19 @@ export interface Schedule {
   readonly sourceFile?: string;
 }
 
+/** A fatal parse problem: the file cannot produce rules at all. */
+export interface ParseError {
+  /** `invalid-json` — syntax error; `invalid-schedule` — valid JSON with a wrong shape. */
+  readonly code: "invalid-json" | "invalid-schedule";
+  readonly message: string;
+}
+
 /** Result of parsing a schedule text. */
 export interface ParseResult {
   schedule: Schedule;
   diagnostics: string[];
+  /** Present when the file cannot produce any rules (syntax or root shape). */
+  error?: ParseError;
 }
 
 

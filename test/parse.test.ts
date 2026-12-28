@@ -119,10 +119,22 @@ describe("parseSchedule", () => {
     expect(diagnostics.join("\n")).toContain("dateRange.from");
   });
 
+  test("friendly parse errors point at the position and stay short", () => {
+    const truncated = parseSchedule('{\n  "rules": [\n    { "model": { "providerID": "A", "modelID": "m" } }\n  ]\n');
+    expect(truncated.schedule.rules).toHaveLength(0);
+    expect(truncated.diagnostics.join("\n")).toMatch(/invalid JSON in the schedule file: invalid JSON at line \d+, column \d+: expected '}'/);
+    const comma = parseSchedule('{\n  "rules": [\n    { "model": { "providerID": "A" "modelID": "m" } }\n  ]\n}');
+    expect(comma.diagnostics.join("\n")).toContain("invalid JSON in the schedule file: invalid JSON at line");
+    expect(comma.diagnostics.join("\n")).not.toContain("JSON Parse error");
+    const trailing = parseSchedule('{ "rules": [] } oops');
+    expect(trailing.diagnostics.join("\n")).toContain("invalid JSON in the schedule file: invalid JSON");
+    expect(trailing.diagnostics.join("\n")).not.toContain("JSON Parse error");
+  });
+
   test("reports a JSON parse error", () => {
     const { schedule, diagnostics } = parseSchedule("{ nope");
     expect(schedule.rules).toHaveLength(0);
-    expect(diagnostics.join("\n")).toContain("cannot parse schedule JSON");
+    expect(diagnostics.join("\n")).toContain("invalid JSON in the schedule file");
   });
 
   test("reports a missing rules array", () => {
@@ -214,8 +226,8 @@ describe("parseSchedule", () => {
     expect(schedule.rules).toHaveLength(0);
     expect(diagnostics.join("\n")).toContain("rule 1: rule must be an object");
     expect(diagnostics.join("\n")).toContain("model must be an object");
-    expect(parseSchedule("[]").diagnostics.join("\n")).toContain("root must be an object");
-    expect(parseSchedule("42").diagnostics.join("\n")).toContain("root must be an object");
+    expect(parseSchedule("[]").diagnostics.join("\n")).toContain("must be a JSON object");
+    expect(parseSchedule("42").diagnostics.join("\n")).toContain("must be a JSON object");
   });
 
   test("parseDay accepts exactly three-letter day names", () => {
@@ -274,7 +286,7 @@ describe("parseOverrideDates", () => {
   test("reports invalid JSON", () => {
     const result = parseOverrideDates("{ nope");
     expect(result.dates).toEqual([]);
-    expect(result.diagnostics.join("\n")).toContain("cannot parse holidays file");
+    expect(result.diagnostics.join("\n")).toContain("invalid JSON in the holidays file");
   });
 
   test("rejects override dates that do not belong to their year key", () => {

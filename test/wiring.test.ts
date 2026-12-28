@@ -190,7 +190,7 @@ describe("wiring", () => {
       });
       const cleanup = await plugin.setup(ctx as never);
       expect(state.currentDefault).toBeUndefined();
-      expect(warnings.join("\n")).toContain("schedule file not found");
+      expect(warnings.join("\n")).toContain("Schedule file not found");
       expect(state.reloads).toBe(1);
       await cleanup?.();
     } finally {

@@ -1,6 +1,6 @@
 /**
  * opencode-model-schedule — GUI window half for OpenCode Desktop. Shows the
- * active slot model, the next boundary, and warnings from the server part.
+ * active schedule model, the next change, and actionable status hints.
  */
 import plugin from "@opencode/plugin";
 import ui from "@opencode/ui";
@@ -10,13 +10,40 @@ import type { ScheduleStatus } from "../src/status.ts";
 // docs/ARCHITECTURE.md: the GUI import is type-only); keep the hint table in
 // sync with `issueHint` in src/status.ts.
 const HINTS: Readonly<Record<string, string>> = {
-  "file-missing": 'Create the file, or point the plugin option "scheduleFile" at an existing file.',
-  "file-unreadable": "Check the file permissions and that the path is a readable file.",
-  "invalid-json": "Fix the JSON syntax at the reported position (comments and trailing commas are allowed).",
-  "invalid-schedule": 'The root must be an object with a "rules" array; each rule needs model.providerID and model.modelID.',
-  "no-valid-rules": "Check the rules and their error messages; the default model stays as configured.",
+  "file-missing": 'Create the file, or set the "scheduleFile" option to an existing file, then refresh.',
+  "file-unreadable": "Check the file permissions and that the path is a readable file, then refresh.",
+  "invalid-json": "Fix the JSON syntax at the reported position, then refresh. Comments and trailing commas are allowed.",
+  "invalid-schedule": 'Use a JSON object with a top-level "rules" array; each rule needs model.providerID and model.modelID.',
+  "no-valid-rules": "Fix the error messages under Warnings, then refresh. The default model stays as configured.",
+  "refresh-failed": "Check the server log for details, then refresh.",
 };
 const issueHint = (issue: { readonly code: string }): string | undefined => HINTS[issue.code];
+
+const TITLE = Object.freeze({ size: 15, weight: "semibold", color: "text-strong" } as const);
+const MUTED = Object.freeze({ size: 12, color: "text-weak" } as const);
+const LABEL = Object.freeze({ size: 11, color: "text-weaker" } as const);
+const MONO = Object.freeze({ size: 12, color: "text-weak", mono: true, selectable: true } as const);
+
+type BadgeVariant = "neutral" | "accent" | "subtle" | "warning" | "danger" | "success";
+
+function statusBadge(status: ScheduleStatus): { readonly text: string; readonly variant: BadgeVariant; readonly icon: string } {
+  if (status.lastGoodKept) return { text: "Last valid schedule active", variant: "warning", icon: "warning" };
+  const first = status.issues.find((issue) => issue.level === "error");
+  if (first) {
+    return first.code === "file-missing"
+      ? { text: "Setup needed", variant: "accent", icon: "file-document" }
+      : { text: "Needs attention", variant: "danger", icon: "circle-x" };
+  }
+  if (status.current) return { text: "Active", variant: "success", icon: "circle-check" };
+  return { text: "Idle", variant: "neutral", icon: "clock" };
+}
+
+function formatBoundary(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
 
 export default plugin.defineWindow((ctx) => {
   const Server = ctx.GetService("Server");
@@ -83,49 +110,137 @@ export default plugin.defineWindow((ctx) => {
     render: (view, _props) =>
       view.Memo("panel", `${state.attempt}:${state.tag}`, () => {
         if (state.tag !== "ready" || !state.status) {
-          return ui.col({ pad: 16, gap: 8, fill: "bg-base" }, [
-            ui.text(state.tag === "error" ? `Status unavailable: ${state.error}` : "Loading…", {
-              color: "text-weak",
+          const failed = state.tag === "error";
+          return ui.col({ pad: 20, gap: 10, fill: "bg-base" }, [
+            failed
+              ? ui.row({ gap: 8, align: "center" }, [
+                  ui.icon("circle-x", { size: 16, color: "status-danger" }),
+                  ui.text(`Status unavailable: ${state.error}`, { size: 13, color: "status-danger" }),
+                ])
+              : ui.shimmer("Loading schedule status…", { size: 13, color: "text-weak" }),
+            ui.button({
+              text: failed ? "Retry" : "Refresh",
+              icon: "refresh",
+              variant: "outline",
+              size: "small",
+              onPress: view.Handler(() => refresh()),
             }),
-            ui.button({ text: "Retry", size: "small", onPress: view.Handler(() => refresh()) }),
           ]);
         }
         const status = state.status;
-        const rows = [
-          ui.text(
-            status.current
-              ? `Model: ${status.current.providerID}/${status.current.modelID} (rule ${status.current.ruleIndex})`
-              : status.state === "ok"
-                ? "Model: default untouched (no matching rule)"
-                : "Model: default untouched (no schedule applied)",
-            { weight: "semibold" },
-          ),
-          ui.text(`Rules: ${status.rules}/${status.totalRules} valid`, { color: "text-weak" }),
-          ui.text(status.nextBoundary ? `Next boundary: ${status.nextBoundary}` : "Next boundary: none", {
-            color: "text-weak",
-          }),
-        ];
         const errors = status.issues.filter((issue) => issue.level === "error");
         const warnings = status.issues.filter((issue) => issue.level === "warning");
+        const badge = statusBadge(status);
+        const rows: UiNode[] = [ui.badge({ text: badge.text, variant: badge.variant, icon: badge.icon })];
+
         if (errors.length > 0) {
           for (const issue of errors) {
-            rows.push(ui.text(issue.message, { color: "status-danger" }));
+            const setup = issue.code === "file-missing";
             const hint = issueHint(issue);
-            if (hint) rows.push(ui.text(hint, { color: "status-warning" }));
+            rows.push(
+              ui.col(
+                {
+                  pad: 12,
+                  gap: 6,
+                  radius: 8,
+                  fill: setup ? "surface-1" : "status-danger-bg",
+                  border: setup ? "border-weak" : "status-danger",
+                  borderWidth: 1,
+                },
+                [
+                  ui.row({ gap: 8, align: "center" }, [
+                    ui.icon(setup ? "file-document" : "circle-x", {
+                      size: 16,
+                      color: setup ? "icon-weak" : "status-danger",
+                    }),
+                    ui.text(issue.message, {
+                      size: 13,
+                      weight: "semibold",
+                      color: setup ? "text-strong" : "status-danger",
+                    }),
+                  ]),
+                  hint ? ui.text(hint, { size: 12, color: "text-base" }) : null,
+                  issue.path && issue.path !== status.scheduleFile ? ui.text(issue.path, MONO) : null,
+                ],
+              ),
+            );
           }
         } else if (status.error) {
-          rows.push(ui.text(status.error, { color: "status-danger" }));
+          rows.push(
+            ui.col(
+              { pad: 12, gap: 6, radius: 8, fill: "status-danger-bg", border: "status-danger", borderWidth: 1 },
+              [
+                ui.row({ gap: 8, align: "center" }, [
+                  ui.icon("circle-x", { size: 16, color: "status-danger" }),
+                  ui.text(status.error, { size: 13, weight: "semibold", color: "status-danger" }),
+                ]),
+              ],
+            ),
+          );
         }
-        if (status.lastGoodKept) {
-          rows.push(ui.text("The last valid schedule is still active.", { color: "status-warning" }));
-        }
+
+        const detail = status.current
+          ? null
+          : status.state === "ok"
+            ? "No rule matches right now"
+            : "No schedule applied";
+        const rulesText = status.totalRules === 0 ? "No rules loaded" : `${status.rules} of ${status.totalRules} rules valid`;
+        const nextText = status.nextBoundary
+          ? `Next change ${formatBoundary(status.nextBoundary)}`
+          : "No upcoming change";
+        rows.push(
+          ui.col({ gap: 4 }, [
+            ui.row({ gap: 8, align: "center", wrap: true }, [
+              ui.icon("models", { size: 18, color: "icon-weak" }),
+              ui.text(
+                status.current
+                  ? `${status.current.providerID}/${status.current.modelID}`
+                  : "Default model unchanged",
+                TITLE,
+              ),
+              status.current ? ui.badge({ text: `Rule ${status.current.ruleIndex}`, variant: "subtle" }) : null,
+            ]),
+            detail ? ui.text(detail, MUTED) : null,
+            ui.row({ gap: 8, align: "center", wrap: true }, [
+              ui.text(rulesText, MUTED),
+              ui.text("·", LABEL),
+              ui.text(nextText, { ...MUTED, help: status.nextBoundary ?? undefined }),
+            ]),
+          ]),
+        );
+
         const warningTexts = warnings.length > 0 ? warnings.map((issue) => issue.message) : status.warnings;
-        for (const warning of warningTexts) {
-          rows.push(ui.text(warning, { color: "status-warning" }));
+        if (warningTexts.length > 0) {
+          rows.push(
+            ui.col({ gap: 4 }, [
+              ui.text("WARNINGS", LABEL),
+              ...warningTexts.map((warning) =>
+                ui.row({ gap: 6, align: "start" }, [
+                  ui.icon("warning", { size: 14, color: "status-warning" }),
+                  ui.text(warning, { size: 12, color: "status-warning" }),
+                ]),
+              ),
+            ]),
+          );
         }
-        rows.push(ui.text(`Schedule: ${status.scheduleFile}`, { color: "text-weak" }));
-        rows.push(ui.button({ text: "Refresh", size: "small", onPress: view.Handler(() => refresh()) }));
-        return ui.col({ pad: 16, gap: 8, fill: "bg-base" }, rows);
+
+        rows.push(ui.divider({ color: "border-weak" }));
+        rows.push(
+          ui.col({ gap: 4 }, [
+            ui.text("Schedule file", LABEL),
+            ui.text(status.scheduleFile, MONO),
+          ]),
+        );
+        rows.push(
+          ui.button({
+            text: "Refresh",
+            icon: "refresh",
+            variant: "outline",
+            size: "small",
+            onPress: view.Handler(() => refresh()),
+          }),
+        );
+        return ui.col({ pad: 20, gap: 12, fill: "bg-base" }, rows);
       }),
   });
 

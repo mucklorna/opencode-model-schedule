@@ -122,7 +122,7 @@ Example override `cn-2027.jsonc` next to the schedule:
 - The default model changes for **new sessions** and for sessions that have no explicit model selection. Sessions with a manually chosen model are not switched; live switching (`switchActive`) is not part of this version.
 - After a slot boundary, the path to the model is applied by the next model call; sessions already in progress keep their selection until a new selection is resolved. Changing the default model reloads the model registry.
 - The plugin warns through `console.warn` with a `model-schedule:` prefix; each distinct message is printed once and printed again only if the problem clears and later returns.
-- If the schedule file is missing or cannot be parsed at startup, the default model is left untouched. If a later edit breaks the file, the last valid schedule stays active and the error is reported in the status.
+- If the schedule file is missing or cannot be parsed at startup, the default model stays unchanged. If a later edit breaks the file, the last valid schedule stays active and the error is reported in the status.
 - The schedule file and `holidays.file` override files are watched through their directories (atomic saves and renames work) with a 500 ms debounce. The heartbeat re-reads them as a fallback if a watcher event is lost.
 - Providers and models that appear after startup (lazy provider loading, newly added provider config) are picked up from registry events (`provider.updated`, `model.updated`, `config.updated`); rules that were skipped at startup because a provider was not available yet start working once it appears.
 
@@ -181,13 +181,13 @@ The model can belong to any provider: `{ "providerID": "OtherProvider", "modelID
 
 ## Status in TUI and GUI
 
-The package ships a TUI part and a Desktop GUI part beside the server part. Both read the same status from the server part over RPC (`model-schedule` id: methods `status`, `refresh`, event `updated`) and show: the active model and rule, valid/total rule counts, the next slot boundary, the schedule file, and current warnings.
+The package ships a TUI part and a Desktop GUI part beside the server part. Both read the same status from the server part over RPC (`model-schedule` id: methods `status`, `refresh`, event `updated`) and show: a status badge, the active model and rule, valid/total rule counts, the next change, the schedule file, blocking problems with an actionable hint, and current warnings.
 
 - **TUI**: slash command `/schedule` (alias `/ms`) opens a status dialog with a hint per blocking issue and a note when the last valid schedule is still active; schedule warnings are surfaced as warning toasts for the current location.
-- **GUI (Desktop)**: a "Model Schedule" panel with the same status, a Refresh button (calls the `refresh` RPC method), and a command to toggle it (`mod+alt+s`, slash `/schedule`).
+- **GUI (Desktop)**: a "Model Schedule" panel with the same status, a Refresh button (calls the `refresh` RPC method), and a command to toggle it (`mod+alt+s`, slash `/schedule`). Missing setup is shown as a calm "Setup needed" card; invalid files and refresh failures show a danger callout with a hint.
 - **RPC** (`@mucklorna/opencode-model-schedule/rpc`): `status`, `refresh`, and the `updated` event for other plugins and clients.
 
-`status` carries structured `issues` (`level`, `code`, `message`, optional `path`), `state` (`ok`, `missing`, `invalid`) and `lastGoodKept`. Error codes: `file-missing`, `file-unreadable`, `invalid-json`, `invalid-schedule`, `no-valid-rules`, `refresh-failed`. Missing or invalid files produce a human-friendly message with a line/column for JSON syntax errors; if a valid schedule was already applied, it stays active (`lastGoodKept: true`) and the default model is left untouched.
+`status` carries structured `issues` (`level`, `code`, `message`, optional `path`), `state` (`ok`, `missing`, `invalid`) and `lastGoodKept`. Error codes: `file-missing`, `file-unreadable`, `invalid-json`, `invalid-schedule`, `no-valid-rules`, `refresh-failed`. Missing or invalid files produce a short human-friendly message (`Invalid JSON at line L, column C: …` for syntax errors) with the path shown separately; if a valid schedule was already applied, it stays active (`lastGoodKept: true`) and the default model stays unchanged.
 
 ## Development
 

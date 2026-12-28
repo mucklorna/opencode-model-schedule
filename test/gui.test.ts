@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import { issueHint } from "../src/status.ts";
 
 const source = readFileSync(new URL("../gui/init.ts", import.meta.url), "utf8");
 
@@ -31,6 +32,24 @@ test("panel calls status and refresh rpc methods", () => {
 test("panel catches rpc failures and shows the error state", () => {
   expect(source).toContain("catch (error)");
   expect(source).toContain('tag: "error"');
+});
+
+test("GUI hint table stays in sync with issueHint", () => {
+  const hints = new Map<string, string>();
+  for (const match of source.matchAll(/^\s*"([a-z-]+)":\s*(?:"([^"]*)"|'([^']*)'),?\s*$/gm)) {
+    hints.set(match[1]!, match[2] ?? match[3] ?? "");
+  }
+  for (const code of ["file-missing", "file-unreadable", "invalid-json", "invalid-schedule", "no-valid-rules", "refresh-failed"]) {
+    expect(hints.get(code)).toBe(issueHint({ level: "error", code, message: "x" }));
+  }
+});
+
+test("panel shows a status badge, actionable hint and copyable schedule path", () => {
+  expect(source).toContain("ui.badge");
+  expect(source).toContain("issueHint(issue)");
+  expect(source).toContain("selectable: true");
+  expect(source).toContain("Schedule file");
+  expect(source).toContain("No upcoming change");
 });
 
 test("plugin manifest is a valid GUI manifest with server-rpc", () => {

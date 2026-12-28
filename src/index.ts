@@ -117,7 +117,7 @@ export function defineModelSchedule(deps: ModelScheduleDeps = {}) {
         abort.abort();
         if (eventTimer !== undefined) clearTimeout(eventTimer);
         if (eventForceTimer !== undefined) clearTimeout(eventForceTimer);
-        void eventSubscription.catch(() => undefined);
+        void eventSubscription;
         engine.dispose();
         await rpcRegistration?.dispose();
         await registration.dispose();
@@ -128,7 +128,7 @@ export function defineModelSchedule(deps: ModelScheduleDeps = {}) {
         abort.abort();
         if (eventTimer !== undefined) clearTimeout(eventTimer);
         if (eventForceTimer !== undefined) clearTimeout(eventForceTimer);
-        void eventSubscription.catch(() => undefined);
+        void eventSubscription;
         engine.dispose();
         ready = false;
         await rpcRegistration?.dispose();

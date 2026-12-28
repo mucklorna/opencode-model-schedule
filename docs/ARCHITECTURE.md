@@ -79,7 +79,14 @@ never schedules by itself.
 ## Status and diagnostics
 
 - `engine.status()` returns the `ScheduleStatus` (current model + rule, counts,
-  next boundary, warnings, blocking error, `updatedAt`).
+  next boundary, warnings, blocking error, structured `issues`, `state`,
+  `lastGoodKept`, `updatedAt`). Each issue has a stable `code`
+  (`file-missing`, `file-unreadable`, `invalid-json`, `invalid-schedule`,
+  `no-valid-rules`, `refresh-failed`); TUI and GUI map codes to short hints.
+- `parseJsoncFriendly` reports JSON syntax errors as `invalid JSON at line L,
+  column C: ...` instead of the engine's raw message.
+- A missing or invalid schedule file keeps the last valid schedule active
+  (`lastGoodKept: true`) and never changes the default model.
 - Warnings shown in the status are rebuilt on every refresh; each distinct
   message is logged once and logged again only if it clears and later returns.
 - The RPC publisher deduplicates by content (minus `updatedAt`), so heartbeats

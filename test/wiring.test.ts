@@ -252,6 +252,121 @@ describe("wiring", () => {
     }
   });
 
+  test("setup uses console.warn with the plugin prefix when no warn is injected", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "model-schedule-wire-"));
+    const originalWarn = console.warn;
+    const seen: string[] = [];
+    console.warn = (...args: unknown[]) => {
+      seen.push(args.map(String).join(" "));
+    };
+    try {
+      const { ctx } = fakeCtx([], { scheduleFile: join(dir, "missing.jsonc") });
+      const plugin = defineModelSchedule({
+        env: {},
+        home: dir,
+        cacheDir: join(dir, "cache"),
+        watch: () => ({ close: () => {} }),
+        timers: { setTimer: () => () => {}, setInterval: () => () => {} },
+      });
+      const cleanup = await plugin.setup(ctx as never);
+      expect(seen.join("\n")).toContain("model-schedule: Schedule file not found");
+      await cleanup?.();
+    } finally {
+      console.warn = originalWarn;
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("heartbeat refresh reloads the registry when the selected model changes", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "model-schedule-wire-"));
+    try {
+      const scheduleFile = join(dir, "model-schedule.jsonc");
+      writeFileSync(scheduleFile, peakSchedule);
+      const models: FakeModel[] = [
+        { id: "Acme/peak", modelID: "peak", providerID: "Acme", enabled: true },
+        { id: "Acme/fallback", modelID: "fallback", providerID: "Acme", enabled: true },
+      ];
+      const { ctx, state } = fakeCtx(models, { scheduleFile });
+      state.baseDefault = { providerID: "Acme", modelID: "fallback" };
+      let heartbeat: (() => void) | undefined;
+      const plugin = defineModelSchedule({
+        env: {},
+        home: dir,
+        cacheDir: join(dir, "cache"),
+        now: () => new Date(Date.UTC(2026, 0, 6, 2, 0)),
+        localTz: "UTC",
+        warn: () => {},
+        watch: () => ({ close: () => {} }),
+        timers: {
+          setTimer: () => () => {},
+          setInterval: (fn) => {
+            heartbeat = fn;
+            return () => {};
+          },
+        },
+        fetchImpl: (async () => new Response("[]", { status: 200 })) as unknown as typeof fetch,
+      });
+      const cleanup = await plugin.setup(ctx as never);
+      expect(state.currentDefault).toEqual({ providerID: "Acme", modelID: "peak" });
+      const reloadsBefore = state.reloads;
+      writeFileSync(scheduleFile, JSON.stringify({ rules: [{ model: { providerID: "Acme", modelID: "fallback" } }] }));
+      expect(heartbeat).toBeDefined();
+      heartbeat!();
+      const start = Date.now();
+      while (state.reloads <= reloadsBefore && Date.now() - start < 2000) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      expect(state.reloads).toBeGreaterThan(reloadsBefore);
+      expect(state.currentDefault).toEqual({ providerID: "Acme", modelID: "fallback" });
+      await cleanup?.();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("setup ignores status event emission failures", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "model-schedule-wire-"));
+    try {
+      const scheduleFile = join(dir, "model-schedule.jsonc");
+      writeFileSync(scheduleFile, peakSchedule);
+      const { ctx, state } = fakeCtx(
+        [{ id: "Acme/peak", modelID: "peak", providerID: "Acme", enabled: true }],
+        { scheduleFile },
+      );
+      ctx.rpc.register = async (_definition: unknown, impl: NonNullable<typeof state.rpcImpl>) => {
+        state.rpcImpl = impl;
+        return {
+          events: {
+            emit: async () => {
+              throw new Error("emit failed");
+            },
+          },
+          dispose: async () => {
+            state.rpcDisposed++;
+          },
+        };
+      };
+      const warnings: string[] = [];
+      const plugin = defineModelSchedule({
+        env: {},
+        home: dir,
+        cacheDir: join(dir, "cache"),
+        now: () => new Date(Date.UTC(2026, 0, 6, 2, 0)),
+        localTz: "UTC",
+        warn: (text) => warnings.push(text),
+        watch: () => ({ close: () => {} }),
+        timers: { setTimer: () => () => {}, setInterval: () => () => {} },
+        fetchImpl: (async () => new Response("[]", { status: 200 })) as unknown as typeof fetch,
+      });
+      const cleanup = await plugin.setup(ctx as never);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(warnings.join("\n")).not.toContain("emit failed");
+      await cleanup?.();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   test("options diagnostics are reported via warn", async () => {
     const dir = mkdtempSync(join(tmpdir(), "model-schedule-wire-"));
     try {

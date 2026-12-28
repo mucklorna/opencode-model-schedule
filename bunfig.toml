@@ -1,3 +1,7 @@
 [test]
 coverageSkipTestFiles = true
-coverageThreshold = { line = 90, function = 90 }
+# Bun enforces the threshold per file as well as globally: every file in the
+# project must reach it. Functions are covered separately; `scripts/**` is
+# tooling, not part of the shipped plugin.
+coverageThreshold = { lines = 0.9, functions = 0.9 }
+coveragePathIgnorePatterns = ["scripts/**"]

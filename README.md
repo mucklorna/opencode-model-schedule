@@ -183,9 +183,11 @@ The model can belong to any provider: `{ "providerID": "OtherProvider", "modelID
 
 The package ships a TUI part and a Desktop GUI part beside the server part. Both read the same status from the server part over RPC (`model-schedule` id: methods `status`, `refresh`, event `updated`) and show: the active model and rule, valid/total rule counts, the next slot boundary, the schedule file, and current warnings.
 
-- **TUI**: slash command `/schedule` (alias `/ms`) opens a status dialog; schedule warnings are surfaced as warning toasts for the current location.
+- **TUI**: slash command `/schedule` (alias `/ms`) opens a status dialog with a hint per blocking issue and a note when the last valid schedule is still active; schedule warnings are surfaced as warning toasts for the current location.
 - **GUI (Desktop)**: a "Model Schedule" panel with the same status, a Refresh button (calls the `refresh` RPC method), and a command to toggle it (`mod+alt+s`, slash `/schedule`).
 - **RPC** (`@mucklorna/opencode-model-schedule/rpc`): `status`, `refresh`, and the `updated` event for other plugins and clients.
+
+`status` carries structured `issues` (`level`, `code`, `message`, optional `path`), `state` (`ok`, `missing`, `invalid`) and `lastGoodKept`. Error codes: `file-missing`, `file-unreadable`, `invalid-json`, `invalid-schedule`, `no-valid-rules`, `refresh-failed`. Missing or invalid files produce a human-friendly message with a line/column for JSON syntax errors; if a valid schedule was already applied, it stays active (`lastGoodKept: true`) and the default model is left untouched.
 
 ## Development
 

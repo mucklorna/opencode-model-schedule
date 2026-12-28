@@ -68,4 +68,49 @@ describe("registry events", () => {
       await rm(dir, { recursive: true, force: true });
     }
   });
+
+  test("warns when an event-triggered refresh fails", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "tr-ev-"));
+    const file = join(dir, "model-schedule.jsonc");
+    await writeFile(file, JSON.stringify({ rules: [{ model: { providerID: "Acme", modelID: "a" } }] }));
+    let listCalls = 0;
+    async function* subscription(options: { signal: AbortSignal }) {
+      yield { type: "provider.updated" };
+      await new Promise<void>((resolve) => options.signal.addEventListener("abort", () => resolve(), { once: true }));
+    }
+    const ctx = {
+      options: { scheduleFile: file },
+      provider: { list: async () => ({ data: [{ id: "Acme" }] }) },
+      model: {
+        list: async () => {
+          listCalls++;
+          if (listCalls > 1) throw new Error("registry unavailable");
+          return { data: [{ id: "Acme/a", modelID: "a", providerID: "Acme", enabled: true }] };
+        },
+        reload: async () => {},
+        transform: async () => ({ dispose: async () => {} }),
+      },
+      event: { subscribe: (options: { signal: AbortSignal }) => subscription(options) },
+    };
+    const warnings: string[] = [];
+    const plugin = defineModelSchedule({
+      env: {},
+      home: dir,
+      cacheDir: join(dir, "cache"),
+      warn: (text) => warnings.push(text),
+      watch: () => ({ close: () => {} }),
+      timers: { setTimer: () => () => {}, setInterval: () => () => {} },
+    });
+    const cleanup = await plugin.setup(ctx as never);
+    try {
+      const start = Date.now();
+      while (!warnings.some((text) => text.includes("registry refresh failed")) && Date.now() - start < 2000) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      expect(warnings.some((text) => text.includes("registry refresh failed"))).toBe(true);
+    } finally {
+      await cleanup?.();
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
 });

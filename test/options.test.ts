@@ -92,6 +92,24 @@ describe("watchFile", () => {
     }
   });
 
+  test("ignores watcher errors", () => {
+    let onError: ((error: Error) => void) | undefined;
+    let closed = 0;
+    const handle = watchFile("/tmp/model-schedule.jsonc", () => {}, 50, (() => ({
+      on: (event: string, callback: (error: Error) => void) => {
+        if (event === "error") onError = callback;
+      },
+      close: () => {
+        closed++;
+      },
+    })) as never);
+    expect(handle.active).toBe(true);
+    expect(onError).toBeDefined();
+    expect(() => onError!(new Error("boom"))).not.toThrow();
+    handle.close();
+    expect(closed).toBe(1);
+  });
+
   test("does not throw when the directory does not exist", () => {
     const dir = mkdtempSync(join(tmpdir(), "model-schedule-watch-"));
     rmSync(dir, { recursive: true, force: true });

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync } from "node:fs";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 
 const root = new URL("../", import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, root), "utf8");
@@ -58,12 +58,16 @@ describe("CI and release configuration", () => {
     const codeql = read(".github/workflows/codeql.yml");
     expect(codeql).toContain("javascript-typescript");
     expect(codeql).toContain("cron:");
-    expect(existsSync(new URL("../.github/dependabot.yml", root))).toBe(true);
-    expect(existsSync(new URL("../SECURITY.md", root))).toBe(true);
-    expect(existsSync(new URL("../CONTRIBUTING.md", root))).toBe(true);
-    expect(existsSync(new URL("../CODE_OF_CONDUCT.md", root))).toBe(true);
-    expect(existsSync(new URL("../docs/ARCHITECTURE.md", root))).toBe(true);
-    expect(existsSync(new URL("../scripts/release-notes.mjs", root))).toBe(true);
+    for (const path of [
+      ".github/dependabot.yml",
+      "SECURITY.md",
+      "CONTRIBUTING.md",
+      "CODE_OF_CONDUCT.md",
+      "docs/ARCHITECTURE.md",
+      "scripts/release-notes.mjs",
+    ]) {
+      expect(existsSync(join(import.meta.dir, "..", path))).toBe(true);
+    }
   });
 
   test("package exports resolve to shipped files and include tui, rpc and gui", () => {

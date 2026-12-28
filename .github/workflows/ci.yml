@@ -76,7 +76,7 @@ jobs:
         uses: raven-actions/actionlint@b2c081142d48083ced1b35912160cab58b91b816 # v2.3.0
 
   dependency-review:
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' && !startsWith(github.head_ref, 'release-please--')
     timeout-minutes: 15
     runs-on: ubuntu-slim
     steps:

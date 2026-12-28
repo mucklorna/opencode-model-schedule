@@ -1,0 +1,68 @@
+{
+  "name": "@mucklorna/opencode-model-schedule",
+  "version": "1.0.0",
+  "packageManager": "bun@1.4.5",
+  "description": "Pick the default OpenCode model from a time-based schedule: time windows, weekdays, time zones, and public holidays.",
+  "type": "module",
+  "license": "MIT",
+  "author": "mucklorna",
+  "publishConfig": {
+    "access": "public"
+  },
+  "overrides": {
+    "tar": "^8.0.0",
+    "minimatch": "^11.0.1",
+    "glob": "^11.0.1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mucklorna/opencode-model-schedule.git"
+  },
+  "homepage": "https://github.com/mucklorna/opencode-model-schedule#readme",
+  "bugs": {
+    "url": "https://github.com/mucklorna/opencode-model-schedule/issues"
+  },
+  "keywords": [
+    "opencode",
+    "opencode-plugin",
+    "model-scheduler",
+    "default-model",
+    "schedule",
+    "time-windows",
+    "timezone",
+    "holidays",
+    "typescript",
+    "ai-agents"
+  ],
+  "files": [
+    "src",
+    "gui",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "bun": ">=1.4"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./rpc": "./src/rpc.ts",
+    "./tui": "./src/tui.ts",
+    "./gui-experimental": "./gui/plugin.toml"
+  },
+  "scripts": {
+    "test": "bun test",
+    "test:coverage": "bun test --coverage",
+    "typecheck": "tsc --noEmit",
+    "typecheck:gui": "tsc --noEmit -p gui"
+  },
+  "dependencies": {
+    "@opencode/plugin": "^2.6.7"
+  },
+  "devDependencies": {
+    "@opencode/ui": "^2.6.7",
+    "@types/bun": "^1.4.3",
+    "@types/node": "^26.6.12",
+    "typescript": "^7.0.2"
+  }
+}

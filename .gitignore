@@ -1,0 +1,22 @@
+# Node / TypeScript
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+
+# Local dev deployment and debug artifacts
+plugin/
+debug.jsonl
+
+# OpenCode runtime artifacts
+.opencode/state/
+
+# OS
+Thumbs.db
+.DS_Store
+
+# Dev-machine OpenCode config (loads the local plugin deployment)
+opencode.json
+opencode.jsonc
+.remember/
+.superpowers/

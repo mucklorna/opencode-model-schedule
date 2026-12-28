@@ -5,6 +5,13 @@ All notable changes to this project are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.1](https://github.com/mucklorna/opencode-model-schedule/compare/v1.2.0...v1.2.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* **docs:** add status screenshots and console install steps ([564a639](https://github.com/mucklorna/opencode-model-schedule/commit/564a6396ca587ccfd5ef43e5bd0831840240d0f72fad9398ebfe7035c3e7287c))
+
 ## [1.2.0](https://github.com/mucklorna/opencode-model-schedule/compare/v1.1.0...v1.2.0) (2026-12-28)
 
 

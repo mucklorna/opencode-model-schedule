@@ -49,6 +49,13 @@ export function statusLines(status: ScheduleStatus): string[] {
   }
   lines.push(status.totalRules === 0 ? "Rules: none" : `Rules: ${status.rules} of ${status.totalRules} valid`);
   lines.push(status.nextBoundary ? `Next change: ${status.nextBoundary}` : "Next change: none");
+  if (status.schedule.length > 0) {
+    lines.push("Schedule:");
+    for (const rule of status.schedule) {
+      const active = rule.active ? "  (active)" : "";
+      lines.push(`  Rule ${rule.index}: ${rule.when} → ${rule.providerID}/${rule.modelID}${active}`);
+    }
+  }
   const warningTexts = warnings.length > 0 ? warnings.map((issue) => issue.message) : status.warnings;
   if (warningTexts.length > 0) {
     lines.push("Warnings:");

@@ -31,6 +31,21 @@ const statusSchema = {
     nextBoundary: { anyOf: [{ type: "string" }, { type: "null" }] },
     rules: { type: "number" },
     totalRules: { type: "number" },
+    schedule: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          index: { type: "number" },
+          when: { type: "string" },
+          providerID: { type: "string" },
+          modelID: { type: "string" },
+          active: { type: "boolean" },
+        },
+        required: ["index", "when", "providerID", "modelID", "active"],
+        additionalProperties: false,
+      },
+    },
     warnings: { type: "array", items: { type: "string" } },
     error: { anyOf: [{ type: "string" }, { type: "null" }] },
     issues: {
@@ -57,6 +72,7 @@ const statusSchema = {
     "nextBoundary",
     "rules",
     "totalRules",
+    "schedule",
     "warnings",
     "error",
     "issues",

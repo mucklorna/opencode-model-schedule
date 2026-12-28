@@ -15,6 +15,7 @@ import {
   type CountryOverrides,
 } from "./holidays.ts";
 import { formatDiagnostic } from "./diagnostics.ts";
+import { describeSchedule } from "./describe.ts";
 import { watchFile, type WatchHandle } from "./scheduleFile.ts";
 import type { ScheduleStatus, StatusIssue } from "./status.ts";
 
@@ -149,6 +150,7 @@ export class ModelScheduleEngine {
       nextBoundary: this.nextBoundaryAt ? this.nextBoundaryAt.toISOString() : null,
       rules: this.rules.length,
       totalRules: this.totalRules,
+      schedule: describeSchedule(this.rules, this.selected?.ruleIndex),
       warnings,
       error: this.lastError ?? null,
       issues: [...this.issues],

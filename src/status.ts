@@ -15,6 +15,18 @@ export interface StatusIssue {
   readonly path?: string;
 }
 
+/** A valid rule described for humans. */
+export interface ScheduleRuleSummary {
+  /** 1-based position in the schedule file. */
+  readonly index: number;
+  /** Human-readable condition, e.g. `Mon–Fri 01:00–04:00 (UTC)`, or `Always`. */
+  readonly when: string;
+  readonly providerID: string;
+  readonly modelID: string;
+  /** True for the rule that currently selects the model. */
+  readonly active: boolean;
+}
+
 /** Current routing status, safe to show in TUI/GUI: ids and diagnostics only. */
 export interface ScheduleStatus {
   readonly scheduleFile: string;
@@ -29,6 +41,8 @@ export interface ScheduleStatus {
   readonly rules: number;
   /** Rules declared in the schedule file. */
   readonly totalRules: number;
+  /** Valid rules in file order, with human-readable conditions. */
+  readonly schedule: ScheduleRuleSummary[];
   /** Deduplicated warnings currently in force (never repeats the error). */
   readonly warnings: string[];
   /** The single blocking problem as a human-friendly sentence, if any. */

@@ -9,6 +9,10 @@ const sampleStatus: ScheduleStatus = {
   nextBoundary: "2026-01-06T04:00:00.000Z",
   rules: 2,
   totalRules: 2,
+  schedule: [
+    { index: 1, when: "Mon–Fri 01:00–04:00 (UTC)", providerID: "Acme", modelID: "peak", active: true },
+    { index: 2, when: "Always", providerID: "Acme", modelID: "fallback", active: false },
+  ],
   warnings: [],
   error: null,
   issues: [],
@@ -160,6 +164,7 @@ describe("tui part", () => {
     expect(lines).toContain("Next change: none");
     expect(lines).toContain("Error: boom");
     expect(lines).toContain("Warnings:\n  - w");
+    expect(lines).toContain("Schedule:\n  Rule 1: Mon–Fri 01:00–04:00 (UTC) → Acme/peak  (active)\n  Rule 2: Always → Acme/fallback");
   });
 
   test("package exports rpc, tui and gui-experimental", async () => {

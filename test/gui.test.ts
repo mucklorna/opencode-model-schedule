@@ -50,6 +50,8 @@ test("panel shows a status badge, actionable hint and copyable schedule path", (
   expect(source).toContain("selectable: true");
   expect(source).toContain("Schedule file");
   expect(source).toContain("No upcoming change");
+  expect(source).toContain("SCHEDULE");
+  expect(source).toContain("status.schedule");
 });
 
 test("plugin manifest is a valid GUI manifest with server-rpc", () => {

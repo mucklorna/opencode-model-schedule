@@ -181,13 +181,13 @@ The model can belong to any provider: `{ "providerID": "OtherProvider", "modelID
 
 ## Status in TUI and GUI
 
-The package ships a TUI part and a Desktop GUI part beside the server part. Both read the same status from the server part over RPC (`model-schedule` id: methods `status`, `refresh`, event `updated`) and show: a status badge, the active model and rule, valid/total rule counts, the next change, the schedule file, blocking problems with an actionable hint, and current warnings.
+The package ships a TUI part and a Desktop GUI part beside the server part. Both read the same status from the server part over RPC (`model-schedule` id: methods `status`, `refresh`, event `updated`) and show: a status badge, the active model and rule, valid/total rule counts, the next change, a human-readable schedule of the valid rules, the schedule file, blocking problems with an actionable hint, and current warnings.
 
 - **TUI**: slash command `/schedule` (alias `/ms`) opens a status dialog with a hint per blocking issue and a note when the last valid schedule is still active; schedule warnings are surfaced as warning toasts for the current location.
 - **GUI (Desktop)**: a "Model Schedule" panel with the same status, a Refresh button (calls the `refresh` RPC method), and a command to toggle it (`mod+alt+s`, slash `/schedule`). Missing setup is shown as a calm "Setup needed" card; invalid files and refresh failures show a danger callout with a hint.
 - **RPC** (`@mucklorna/opencode-model-schedule/rpc`): `status`, `refresh`, and the `updated` event for other plugins and clients.
 
-`status` carries structured `issues` (`level`, `code`, `message`, optional `path`), `state` (`ok`, `missing`, `invalid`) and `lastGoodKept`. Error codes: `file-missing`, `file-unreadable`, `invalid-json`, `invalid-schedule`, `no-valid-rules`, `refresh-failed`. Missing or invalid files produce a short human-friendly message (`Invalid JSON at line L, column C: …` for syntax errors) with the path shown separately; if a valid schedule was already applied, it stays active (`lastGoodKept: true`) and the default model stays unchanged.
+`status` carries structured `issues` (`level`, `code`, `message`, optional `path`), `state` (`ok`, `missing`, `invalid`), `lastGoodKept`, and `schedule` — the valid rules in file order as `{ index, when, providerID, modelID, active }`, where `when` is plain language such as `Mon–Fri 01:00–04:00 (UTC)`, `Daily 22:00–02:00 (next day) (Asia/Shanghai)`, `Except CN holidays`, or `Always`. Error codes: `file-missing`, `file-unreadable`, `invalid-json`, `invalid-schedule`, `no-valid-rules`, `refresh-failed`. Missing or invalid files produce a short human-friendly message (`Invalid JSON at line L, column C: …` for syntax errors) with the path shown separately; if a valid schedule was already applied, it stays active (`lastGoodKept: true`) and the default model stays unchanged.
 
 ## Development
 

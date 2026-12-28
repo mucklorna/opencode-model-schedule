@@ -209,6 +209,27 @@ export default plugin.defineWindow((ctx) => {
           ]),
         );
 
+        if (status.schedule.length > 0) {
+          rows.push(
+            ui.col({ gap: 5 }, [
+              ui.text("SCHEDULE", LABEL),
+              ...status.schedule.map((rule) =>
+                ui.row({ gap: 8, align: "center", wrap: true }, [
+                  ui.badge({ text: `Rule ${rule.index}`, variant: rule.active ? "accent" : "subtle" }),
+                  ui.text(rule.when, { size: 12, color: rule.active ? "text-base" : "text-weak" }),
+                  ui.text("→", { size: 12, color: "text-weaker" }),
+                  ui.text(`${rule.providerID}/${rule.modelID}`, {
+                    size: 12,
+                    mono: true,
+                    color: rule.active ? "text-strong" : "text-weak",
+                    weight: rule.active ? "semibold" : "regular",
+                  }),
+                ]),
+              ),
+            ]),
+          );
+        }
+
         const warningTexts = warnings.length > 0 ? warnings.map((issue) => issue.message) : status.warnings;
         if (warningTexts.length > 0) {
           rows.push(

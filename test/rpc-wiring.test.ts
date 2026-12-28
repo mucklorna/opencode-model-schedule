@@ -102,6 +102,10 @@ describe("rpc contract and wiring", () => {
       expect(status.current).toEqual({ providerID: "Acme", modelID: "peak", ruleIndex: 1 });
       expect(status.rules).toBe(2);
       expect(status.totalRules).toBe(2);
+      expect(status.schedule).toEqual([
+        { index: 1, when: "Daily 01:00–04:00 (UTC)", providerID: "Acme", modelID: "peak", active: true },
+        { index: 2, when: "Always", providerID: "Acme", modelID: "fallback", active: false },
+      ]);
       expect(status.nextBoundary).toBe("2026-01-06T04:00:00.000Z");
       expect(status.error).toBeNull();
       const refreshed = (await state.rpc!.refresh()) as ScheduleStatus;
@@ -203,6 +207,7 @@ describe("tui status formatting", () => {
       nextBoundary: "2026-01-06T04:00:00.000Z",
       rules: 2,
       totalRules: 2,
+      schedule: [],
       warnings: ["holiday data missing"],
       error: null,
       issues: [{ level: "warning", code: "warning", message: "holiday data missing" }],
@@ -235,6 +240,7 @@ describe("tui status formatting", () => {
       nextBoundary: "2026-01-06T04:00:00.000Z",
       rules: 2,
       totalRules: 2,
+      schedule: [],
       warnings: [],
       error: "Schedule file not found",
       issues: [{ level: "error", code: "file-missing", message: "Schedule file not found" }],

@@ -80,9 +80,14 @@ never schedules by itself.
 
 - `engine.status()` returns the `ScheduleStatus` (current model + rule, counts,
   next boundary, warnings, blocking error, structured `issues`, `state`,
-  `lastGoodKept`, `updatedAt`). Each issue has a stable `code`
-  (`file-missing`, `file-unreadable`, `invalid-json`, `invalid-schedule`,
-  `no-valid-rules`, `refresh-failed`); TUI and GUI map codes to short hints.
+  `lastGoodKept`, `schedule` summaries, `updatedAt`). Each issue has a stable
+  `code` (`file-missing`, `file-unreadable`, `invalid-json`,
+  `invalid-schedule`, `no-valid-rules`, `refresh-failed`); TUI and GUI map
+  codes to short hints.
+- `describeSchedule` turns valid rules into human-readable summaries
+  (`Mon–Fri 01:00–04:00 (UTC)`, `Daily 22:00–02:00 (next day) (Asia/Shanghai)`,
+  `Except CN holidays`, `Always`) and marks the rule that currently selects the
+  model.
 - `parseJsoncFriendly` reports JSON syntax errors as `Invalid JSON at line L,
   column C: ...` instead of the engine's raw message.
 - A missing or invalid schedule file keeps the last valid schedule active

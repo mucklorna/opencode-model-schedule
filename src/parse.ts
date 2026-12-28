@@ -274,12 +274,11 @@ export function parseSchedule(text: string, sourceFile?: string): ParseResult {
     raw = parseJsoncFriendly(text);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    const diagnostic = `invalid JSON in the schedule file: ${message}`;
-    diagnostics.push(diagnostic);
-    return { schedule: { rules: [], ...base }, diagnostics, error: { code: "invalid-json", message: diagnostic } };
+    diagnostics.push(message);
+    return { schedule: { rules: [], ...base }, diagnostics, error: { code: "invalid-json", message } };
   }
   if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
-    const message = 'the schedule file must be a JSON object with a "rules" array';
+    const message = 'The schedule file must be a JSON object with a "rules" array';
     diagnostics.push(message);
     return { schedule: { rules: [], ...base }, diagnostics, error: { code: "invalid-schedule", message } };
   }
@@ -287,13 +286,12 @@ export function parseSchedule(text: string, sourceFile?: string): ParseResult {
   const unknownRootKeys = Object.keys(root).filter((key) => key !== "rules");
   for (const key of unknownRootKeys) diagnostics.push(`unknown schedule key "${key}"`);
   if (!Array.isArray(root.rules)) {
-    const message =
-      'the schedule file must contain a "rules" array, e.g. { "rules": [ { "model": { "providerID": "…", "modelID": "…" } } ] }';
+    const message = 'The schedule file needs a top-level "rules" array';
     diagnostics.push(message);
     return { schedule: { rules: [], ...base }, diagnostics, error: { code: "invalid-schedule", message } };
   }
   if (unknownRootKeys.length > 0) {
-    const message = "the schedule file is ignored because the root has unknown keys";
+    const message = "The schedule file has unknown top-level keys and is ignored";
     diagnostics.push(message);
     return { schedule: { rules: [], ...base }, diagnostics, error: { code: "invalid-schedule", message } };
   }
@@ -334,7 +332,7 @@ export function parseOverrideDates(text: string): { dates: string[]; diagnostics
     raw = parseJsoncFriendly(text);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    diagnostics.push(`invalid JSON in the holidays file: ${message}`);
+    diagnostics.push(message.replace(/^Invalid JSON/, "Invalid JSON in the holidays file"));
     return { dates: [], diagnostics };
   }
   const dates: string[] = [];

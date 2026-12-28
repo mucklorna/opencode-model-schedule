@@ -149,7 +149,7 @@ describe("rpc contract and wiring", () => {
       expect(status.current).toBeNull();
       expect(status.totalRules).toBe(0);
       expect(status.rules).toBe(0);
-      expect(status.issues[0]?.message).toContain("No valid rules");
+      expect(status.issues[0]?.message).toContain("Every rule in the schedule file is invalid");
       await cleanup?.();
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -212,9 +212,9 @@ describe("tui status formatting", () => {
     };
     const lines = statusLines(status);
     expect(lines.join("\n")).toContain("Acme/peak");
-    expect(lines.join("\n")).toContain("Next boundary: 2026-01-06T04:00:00.000Z");
-    expect(lines.join("\n")).toContain("Schedule: /tmp/model-schedule.jsonc");
-    expect(lines.join("\n")).toContain("Warnings: holiday data missing");
+    expect(lines.join("\n")).toContain("Next change: 2026-01-06T04:00:00.000Z");
+    expect(lines.join("\n")).toContain("Schedule file: /tmp/model-schedule.jsonc");
+    expect(lines.join("\n")).toContain("Warnings:\n  - holiday data missing");
     expect(
       statusLines({
         ...status,
@@ -236,8 +236,8 @@ describe("tui status formatting", () => {
       rules: 2,
       totalRules: 2,
       warnings: [],
-      error: "Schedule file not found: /tmp/model-schedule.jsonc",
-      issues: [{ level: "error", code: "file-missing", message: "Schedule file not found: /tmp/model-schedule.jsonc" }],
+      error: "Schedule file not found",
+      issues: [{ level: "error", code: "file-missing", message: "Schedule file not found" }],
       state: "ok",
       lastGoodKept: true,
       updatedAt: "2026-01-06T02:00:00.000Z",
@@ -245,6 +245,6 @@ describe("tui status formatting", () => {
     const text = statusLines(status).join("\n");
     expect(text).toContain("Error: Schedule file not found");
     expect(text).toContain("Hint: Create the file");
-    expect(text).toContain("The last valid schedule is still active.");
+    expect(text).toContain("Note: Last valid schedule is still active.");
   });
 });

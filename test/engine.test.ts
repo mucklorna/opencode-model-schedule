@@ -158,7 +158,7 @@ describe("engine", () => {
       const result = await h.engine.refresh("file");
       expect(result.changed).toBe(false);
       expect(h.engine.currentModel()?.modelID).toBe("peak");
-      expect(h.warnings.join("\n")).toContain("invalid JSON in the schedule file");
+      expect(h.warnings.join("\n")).toContain("Invalid JSON at line");
       h.setSchedule(`{ "rules": [ { "model": { "providerID": "Acme", "modelID": "fallback" } } ] }`);
       const fixed = await h.engine.refresh("file");
       expect(fixed.changed).toBe(true);
@@ -497,9 +497,9 @@ describe("engine", () => {
       });
       try {
         await expect(engine.refresh("startup")).rejects.toThrow("registry gone");
-        expect(warnings.join("\n")).toContain("refresh failed: Error: registry gone");
+        expect(warnings.join("\n")).toContain("Couldn't refresh the schedule: Error: registry gone");
         expect(timers.boundary()).toBeDefined();
-        expect(engine.status().error).toContain("refresh failed");
+        expect(engine.status().error).toContain("Couldn't refresh the schedule");
       } finally {
         engine.dispose();
       }
@@ -613,7 +613,7 @@ describe("engine", () => {
       expect(h.engine.currentModel()?.modelID).toBe("peak");
       expect(h.engine.status().warnings.join("\n")).toContain("variant");
       expect(h.engine.status().totalRules).toBe(2);
-      expect(h.engine.status().error).toContain("No valid rules");
+      expect(h.engine.status().error).toContain("Every rule in the schedule file is invalid");
       expect(h.engine.status().lastGoodKept).toBe(true);
       expect(h.engine.status().issues.map((issue) => issue.code)).toContain("no-valid-rules");
 
@@ -760,7 +760,7 @@ describe("engine", () => {
       expect(status.current).toBeNull();
       expect(status.rules).toBe(0);
       expect(status.totalRules).toBe(2);
-      expect(status.error).toBe("No rule matches an available provider and model — the default model is left untouched");
+      expect(status.error).toBe("No rule matches an available provider and model — the default model stays unchanged");
     } finally {
       cleanup(h);
     }

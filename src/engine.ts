@@ -184,7 +184,7 @@ export class ModelScheduleEngine {
     try {
       return await this.refreshInner();
     } catch (error) {
-      const message = `refresh failed: ${String(error)}`;
+      const message = `Couldn't refresh the schedule: ${String(error)}`;
       this.lastError = message;
       this.currentWarnings.add(message);
       this.issues = [{ level: "error", code: "refresh-failed", message }, ...this.issues];
@@ -216,9 +216,7 @@ export class ModelScheduleEngine {
     } catch (error) {
       const code = (error as NodeJS.ErrnoException)?.code;
       const missing = code === "ENOENT";
-      const message = missing
-        ? `Schedule file not found: ${this.deps.scheduleFile}`
-        : `Cannot read the schedule file: ${this.deps.scheduleFile}`;
+      const message = missing ? "Schedule file not found" : "Schedule file can't be read";
       this.setFailure({
         level: "error",
         code: missing ? "file-missing" : "file-unreadable",
@@ -264,7 +262,7 @@ export class ModelScheduleEngine {
       this.setFailure({
         level: "error",
         code: "no-valid-rules",
-        message: "No valid rules in the schedule file — every rule is invalid; the default model is left untouched",
+        message: "Every rule in the schedule file is invalid — the default model stays unchanged",
         path: this.deps.scheduleFile,
       });
       if (this.hasGoodSchedule) {
@@ -294,7 +292,7 @@ export class ModelScheduleEngine {
       this.setFailure({
         level: "error",
         code: "no-valid-rules",
-        message: "No rule matches an available provider and model — the default model is left untouched",
+        message: "No rule matches an available provider and model — the default model stays unchanged",
       });
       if (this.hasGoodSchedule) {
         this.lastGoodKept = true;
@@ -398,7 +396,7 @@ export class ModelScheduleEngine {
     this.boundaryTimer = this.timers.setTimer(() => {
       this.boundaryTimer = undefined;
       // Re-arm even if the refresh itself fails, so a transient error does not stop routing.
-      this.reloadIfChanged(this.refresh("boundary"), "boundary refresh failed");
+      this.reloadIfChanged(this.refresh("boundary"), "Couldn't reload the model after a boundary change");
     }, delay);
   }
 
@@ -451,7 +449,7 @@ export class ModelScheduleEngine {
       .then((result) => {
         this.syncing = false;
         if (result.changed && !this.disposed) {
-          this.reloadIfChanged(this.refresh("holidays"), "holiday refresh failed");
+          this.reloadIfChanged(this.refresh("holidays"), "Couldn't reload the model after a holiday update");
         } else {
           if (this.syncWarnings.size > 0) this.publishStatus();
           this.flushPendingSync();
@@ -477,7 +475,8 @@ export class ModelScheduleEngine {
   private setFailure(issue: StatusIssue): void {
     this.issues = [issue, ...this.issues];
     this.lastError = issue.message;
-    this.logOnce(issue.message);
+    const text = issue.path && !issue.message.includes(issue.path) ? `${issue.message} (${issue.path})` : issue.message;
+    this.logOnce(text);
   }
 
   /** Add a warning to the current status and print it once per distinct text. */
@@ -508,7 +507,7 @@ export class ModelScheduleEngine {
     }
     const handle = this.watchImpl(
       path,
-      () => this.reloadIfChanged(this.refresh("file"), "schedule refresh failed"),
+      () => this.reloadIfChanged(this.refresh("file"), "Couldn't reload the model after the schedule file changed"),
       this.deps.debounceMs ?? 500,
     );
     this.watchedPaths.set(path, handle);
@@ -519,7 +518,7 @@ export class ModelScheduleEngine {
     if (this.disposed) return;
     this.cleanups.push(
       this.timers.setInterval(() => {
-        this.reloadIfChanged(this.refresh("heartbeat"), "heartbeat refresh failed");
+        this.reloadIfChanged(this.refresh("heartbeat"), "Couldn't reload the model");
       }, Math.max(1, this.deps.intervalMinutes) * 60_000),
     );
     this.watchPath(this.deps.scheduleFile);

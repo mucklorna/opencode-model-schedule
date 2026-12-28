@@ -83,7 +83,7 @@ never schedules by itself.
   `lastGoodKept`, `updatedAt`). Each issue has a stable `code`
   (`file-missing`, `file-unreadable`, `invalid-json`, `invalid-schedule`,
   `no-valid-rules`, `refresh-failed`); TUI and GUI map codes to short hints.
-- `parseJsoncFriendly` reports JSON syntax errors as `invalid JSON at line L,
+- `parseJsoncFriendly` reports JSON syntax errors as `Invalid JSON at line L,
   column C: ...` instead of the engine's raw message.
 - A missing or invalid schedule file keeps the last valid schedule active
   (`lastGoodKept: true`) and never changes the default model.

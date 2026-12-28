@@ -27,15 +27,6 @@ export function describeError(error: unknown): string {
 /** Format a status as a short multi-line human-readable summary. */
 export function statusLines(status: ScheduleStatus): string[] {
   const lines: string[] = [];
-  if (status.current) {
-    lines.push(`Model: ${status.current.providerID}/${status.current.modelID} (rule ${status.current.ruleIndex})`);
-  } else if (status.state === "ok") {
-    lines.push("Model: default untouched (no matching rule)");
-  } else {
-    lines.push("Model: default untouched (no schedule applied)");
-  }
-  lines.push(`Rules: ${status.rules}/${status.totalRules} valid`);
-  lines.push(status.nextBoundary ? `Next boundary: ${status.nextBoundary}` : "Next boundary: none");
   const errors = status.issues.filter((issue) => issue.level === "error");
   const warnings = status.issues.filter((issue) => issue.level === "warning");
   if (errors.length > 0) {
@@ -43,14 +34,27 @@ export function statusLines(status: ScheduleStatus): string[] {
       lines.push(`Error: ${issue.message}`);
       const hint = issueHint(issue);
       if (hint) lines.push(`  Hint: ${hint}`);
+      if (issue.path && issue.path !== status.scheduleFile) lines.push(`  File: ${issue.path}`);
     }
   } else if (status.error) {
     lines.push(`Error: ${status.error}`);
   }
-  if (status.lastGoodKept) lines.push("The last valid schedule is still active.");
+  if (status.lastGoodKept) lines.push("Note: Last valid schedule is still active.");
+  if (status.current) {
+    lines.push(`Model: ${status.current.providerID}/${status.current.modelID} (rule ${status.current.ruleIndex})`);
+  } else if (status.state === "ok") {
+    lines.push("Model: default unchanged (no rule matches right now)");
+  } else {
+    lines.push("Model: default unchanged (no schedule applied)");
+  }
+  lines.push(status.totalRules === 0 ? "Rules: none" : `Rules: ${status.rules} of ${status.totalRules} valid`);
+  lines.push(status.nextBoundary ? `Next change: ${status.nextBoundary}` : "Next change: none");
   const warningTexts = warnings.length > 0 ? warnings.map((issue) => issue.message) : status.warnings;
-  if (warningTexts.length > 0) lines.push(`Warnings: ${warningTexts.join("; ")}`);
-  lines.push(`Schedule: ${status.scheduleFile}`);
+  if (warningTexts.length > 0) {
+    lines.push("Warnings:");
+    for (const warning of warningTexts) lines.push(`  - ${warning}`);
+  }
+  lines.push(`Schedule file: ${status.scheduleFile}`);
   return lines;
 }
 

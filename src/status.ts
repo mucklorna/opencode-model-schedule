@@ -7,7 +7,7 @@
 export interface StatusIssue {
   /** `error` blocks the schedule, `warning` is informational. */
   readonly level: "error" | "warning";
-  /** Stable machine-readable code: `file-missing`, `file-unreadable`, `invalid-json`, `invalid-schedule`, `no-valid-rules`, `invalid-holidays-file`, `refresh-failed`. */
+  /** Stable machine-readable code: `file-missing`, `file-unreadable`, `invalid-json`, `invalid-schedule`, `no-valid-rules`, `refresh-failed`, or `warning` for non-blocking notes. */
   readonly code: string;
   /** Short human-friendly message (no engine jargon). */
   readonly message: string;
@@ -46,15 +46,17 @@ export interface ScheduleStatus {
 export function issueHint(issue: StatusIssue): string | undefined {
   switch (issue.code) {
     case "file-missing":
-      return 'Create the file, or point the plugin option "scheduleFile" at an existing file.';
+      return 'Create the file, or set the "scheduleFile" option to an existing file, then refresh.';
     case "file-unreadable":
-      return "Check the file permissions and that the path is a readable file.";
+      return "Check the file permissions and that the path is a readable file, then refresh.";
     case "invalid-json":
-      return "Fix the JSON syntax at the reported position (comments and trailing commas are allowed).";
+      return "Fix the JSON syntax at the reported position, then refresh. Comments and trailing commas are allowed.";
     case "invalid-schedule":
-      return 'The root must be an object with a "rules" array; each rule needs model.providerID and model.modelID.';
+      return 'Use a JSON object with a top-level "rules" array; each rule needs model.providerID and model.modelID.';
     case "no-valid-rules":
-      return "Check the rules and their error messages; the default model stays as configured.";
+      return "Fix the error messages under Warnings, then refresh. The default model stays as configured.";
+    case "refresh-failed":
+      return "Check the server log for details, then refresh.";
     default:
       return undefined;
   }

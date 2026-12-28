@@ -104,10 +104,10 @@ describe("registry events", () => {
     const cleanup = await plugin.setup(ctx as never);
     try {
       const start = Date.now();
-      while (!warnings.some((text) => text.includes("registry refresh failed")) && Date.now() - start < 2000) {
+      while (!warnings.some((text) => text.includes("Couldn't refresh the schedule")) && Date.now() - start < 2000) {
         await new Promise((resolve) => setTimeout(resolve, 10));
       }
-      expect(warnings.some((text) => text.includes("registry refresh failed"))).toBe(true);
+      expect(warnings.some((text) => text.includes("Couldn't refresh the schedule"))).toBe(true);
     } finally {
       await cleanup?.();
       await rm(dir, { recursive: true, force: true });

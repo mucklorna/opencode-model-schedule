@@ -42,7 +42,7 @@ describe("jsonc", () => {
       ["{ /* oops", /unterminated block comment/],
       ['{"a": 1} tail', /unexpected text after the JSON value/],
       ['{"a": +1}', /unexpected token '\+'/],
-      ['{"a": "\\q"}', /invalid JSON at line 1, column \d+$/],
+      ['{"a": "\\q"}', /Invalid JSON at line 1, column \d+$/],
       ['{"a": 1', /expected '}'/],
     ];
     for (const [text, pattern] of cases) {

@@ -156,10 +156,10 @@ describe("tui part", () => {
       warnings: ["w"],
       issues: [{ level: "warning", code: "warning", message: "w" }],
     }).join("\n");
-    expect(lines).toContain("default untouched");
-    expect(lines).toContain("Next boundary: none");
+    expect(lines).toContain("default unchanged");
+    expect(lines).toContain("Next change: none");
     expect(lines).toContain("Error: boom");
-    expect(lines).toContain("Warnings: w");
+    expect(lines).toContain("Warnings:\n  - w");
   });
 
   test("package exports rpc, tui and gui-experimental", async () => {

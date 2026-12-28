@@ -90,7 +90,7 @@ export function defineModelSchedule(deps: ModelScheduleDeps = {}) {
           .then(async (result) => {
             if (result.changed) await ctx.model.reload();
           })
-          .catch((error) => warn(`registry refresh failed: ${String(error)}`));
+          .catch((error) => warn(`Couldn't refresh the schedule after a registry change: ${String(error)}`));
       };
       const eventSubscription = (async () => {
         if (!ctx.event) return;

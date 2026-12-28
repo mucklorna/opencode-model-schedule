@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { parseJsonc, stripJsonc } from "../src/jsonc.ts";
+import { parseJsonc, parseJsoncFriendly, stripJsonc } from "../src/jsonc.ts";
 
 describe("jsonc", () => {
   test("parses comments and trailing commas", () => {
@@ -30,5 +30,35 @@ describe("jsonc", () => {
 
   test("rejects invalid JSON after stripping", () => {
     expect(() => parseJsonc("{ nope }")).toThrow(SyntaxError);
+  });
+
+  test("friendly errors cover each failure shape with a position", () => {
+    const cases: Array<[string, RegExp]> = [
+      ['{"a": 1,, }', /expected a property name in double quotes \(check for a trailing comma\)/],
+      ['{"a": 1', /expected '}'/],
+      ['{"rules": [}', /unexpected token '}'/],
+      ["not json", /unexpected text "not"/],
+      ['{"a": "x', /unterminated string/],
+      ["{ /* oops", /unterminated block comment/],
+      ['{"a": 1} tail', /unexpected text after the JSON value/],
+      ['{"a": +1}', /unexpected token '\+'/],
+      ['{"a": "\\q"}', /invalid JSON at line 1, column \d+$/],
+      ['{"a": 1', /expected '}'/],
+    ];
+    for (const [text, pattern] of cases) {
+      expect(() => parseJsoncFriendly(text)).toThrow(SyntaxError);
+      try {
+        parseJsoncFriendly(text);
+      } catch (error) {
+        expect((error as Error).message).toMatch(pattern);
+      }
+    }
+    expect(parseJsoncFriendly(`{ "a": 1, /* ok */ "b": [2,], }`)).toEqual({ a: 1, b: [2] });
+  });
+
+  test("strips escapes and rejects a dangling backslash in strings", () => {
+    expect(stripJsonc('{"a": "x\\"y",}')).toContain('"x\\"y"');
+    expect(() => stripJsonc('{"a": "x\\')).toThrow(SyntaxError);
+    expect(() => stripJsonc('{ "a": "trailing\\')).toThrow(SyntaxError);
   });
 });

@@ -93,7 +93,7 @@ function stripTrailingCommas(text: string): string {
   return out.join("");
 }
 
-/** Parse JSONC text. Throws `SyntaxError` with a position hint on failure. */
+/** Parse JSONC text. Throws `SyntaxError` with the engine message on failure. */
 export function parseJsonc(text: string): unknown {
   const stripped = stripJsonc(text);
   try {
@@ -124,52 +124,47 @@ function endPosition(text: string): { line: number; column: number } {
 }
 
 /**
- * Parse JSONC text, reporting failures as a line/column plus a short hint
- * instead of the engine's raw message.
+ * Parse JSONC text, reporting failures as a short line/column message instead
+ * of the engine's raw text. Understands both Bun's JSON.parse messages (the
+ * runtime OpenCode uses) and Node's/V8 ones (tests run under Bun, but the
+ * mapping is also useful under Node).
  */
 export function parseJsoncFriendly(text: string): unknown {
-  const source = stripJsonc(text).replace(/^\uFEFF/, "");
+  let source: string;
+  try {
+    source = stripJsonc(text).replace(/^\uFEFF/, "");
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    const at = endPosition(text);
+    if (/block comment/i.test(message)) {
+      throw new SyntaxError(`invalid JSON at line ${at.line}, column ${at.column}: unterminated block comment`);
+    }
+    if (/string/i.test(message)) {
+      throw new SyntaxError(`invalid JSON at line ${at.line}, column ${at.column}: unterminated string`);
+    }
+    throw new SyntaxError(`invalid JSON at line ${at.line}, column ${at.column}: ${message}`);
+  }
   try {
     return JSON.parse(source);
   } catch (error) {
     const raw = error instanceof Error ? error.message : String(error);
-    if (/Expected double-quoted property name|Property name must be a string literal/i.test(raw)) {
-      const at = endPosition(source);
-      throw new SyntaxError(
-        `invalid JSON at line ${at.line}, column ${at.column}: expected a property name in double quotes (check for a trailing comma)`,
-      );
-    }
-    const position = /position (\d+)/i.exec(raw);
-    if (position) {
-      const at = lineColumn(source, Number(position[1]));
-      throw new SyntaxError(`invalid JSON at line ${at.line}, column ${at.column}`);
-    }
-    const expected = /Expected '([^']*)'/.exec(raw);
-    if (expected) {
-      const at = endPosition(source);
-      throw new SyntaxError(`invalid JSON at line ${at.line}, column ${at.column}: expected '${expected[1]}'`);
-    }
-    if (/unterminated/i.test(raw)) {
-      const at = endPosition(source);
-      throw new SyntaxError(`invalid JSON at line ${at.line}, column ${at.column}: unterminated string`);
-    }
     if (/property name/i.test(raw)) {
       const at = endPosition(source);
       throw new SyntaxError(
         `invalid JSON at line ${at.line}, column ${at.column}: expected a property name in double quotes (check for a trailing comma)`,
       );
     }
-    if (/unterminated/i.test(raw) || /unterminated string literal/i.test(raw)) {
+    const expected = /Expected '([^']*)'/.exec(raw);
+    if (expected) {
       const at = endPosition(source);
-      throw new SyntaxError(`invalid JSON at line ${at.line}, column ${at.column}: unterminated string`);
+      throw new SyntaxError(`invalid JSON at line ${at.line}, column ${at.column}: expected '${expected[1]}'`);
     }
-    const unexpected = /Unexpected token '([^']*)'|unexpected character/i.exec(raw);
+    const unexpected = /Unexpected token '([^']*)'/.exec(raw) ?? /Unrecognized token '([^']*)'/.exec(raw);
     if (unexpected) {
       const at = endPosition(source);
-      const token = unexpected[1] ? ` '${unexpected[1]}'` : "";
-      throw new SyntaxError(`invalid JSON at line ${at.line}, column ${at.column}: unexpected token${token}`);
+      throw new SyntaxError(`invalid JSON at line ${at.line}, column ${at.column}: unexpected token '${unexpected[1]}'`);
     }
-    const identifier = /Unexpected identifier "([^"]*)"/i.exec(raw);
+    const identifier = /Unexpected identifier "([^"]*)"/.exec(raw);
     if (identifier) {
       const token = identifier[1] ?? "";
       const at = lineColumn(source, Math.max(0, source.indexOf(token)));
@@ -179,6 +174,7 @@ export function parseJsoncFriendly(text: string): unknown {
       const at = endPosition(source);
       throw new SyntaxError(`invalid JSON at line ${at.line}, column ${at.column}: unexpected text after the JSON value`);
     }
-    throw new SyntaxError("invalid JSON");
+    const at = endPosition(source);
+    throw new SyntaxError(`invalid JSON at line ${at.line}, column ${at.column}`);
   }
 }

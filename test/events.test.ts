@@ -46,7 +46,6 @@ describe("registry events", () => {
       home: dir,
       cacheDir: join(dir, "cache"),
       warn: () => {},
-      info: () => {},
       watch: () => ({ close: () => {} }),
       timers: { setTimer: () => () => {}, setInterval: () => () => {} },
     });

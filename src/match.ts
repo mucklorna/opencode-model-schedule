@@ -22,8 +22,14 @@ export interface ZonedParts {
   readonly weekday: Day;
   /** `YYYY-MM-DD` local date. */
   readonly date: string;
-  /** Days since the Unix epoch for the local date. */
-  readonly dayIndex: number;
+}
+
+let cachedLocalZone: string | undefined;
+
+/** Server local IANA zone (resolved once). */
+export function localTimeZone(): string {
+  if (!cachedLocalZone) cachedLocalZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  return cachedLocalZone;
 }
 
 const formatterCache = new Map<string, Intl.DateTimeFormat>();
@@ -48,7 +54,7 @@ function formatterFor(tz: string): Intl.DateTimeFormat {
 
 /** Wall-clock parts of `now` in `tz` (no tz argument → server local zone). */
 export function zonedParts(now: Date, tz?: string): ZonedParts {
-  const formatter = formatterFor(tz ?? Intl.DateTimeFormat().resolvedOptions().timeZone);
+  const formatter = formatterFor(tz ?? localTimeZone());
   const parts = formatter.formatToParts(now);
   let year = 0;
   let month = 0;
@@ -80,8 +86,7 @@ export function zonedParts(now: Date, tz?: string): ZonedParts {
   }
   if (!weekday) throw new Error(`cannot resolve weekday for ${tz ?? "local"}`);
   const date = `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-  const dayIndex = Math.floor(Date.UTC(year, month - 1, day) / 86_400_000);
-  return { minutesOfDay: hour * 60 + minute, weekday, date, dayIndex };
+  return { minutesOfDay: hour * 60 + minute, weekday, date };
 }
 
 /**
@@ -125,16 +130,22 @@ function holidaysMatch(cond: HolidaysCond, holidays: HolidayIndex, date: string)
   return cond.mode === "include" ? known : !known;
 }
 
-/** Does `rule` match the instant `now`? */
-export function ruleMatches(now: Date, rule: Rule, holidays: HolidayIndex): boolean {
+/** Does `rule` match the wall-clock `parts` (with holidays resolved for its date)? */
+export function ruleMatchesParts(parts: ZonedParts, rule: Rule, holidays: HolidayIndex): boolean {
   const when = rule.when;
   if (!when) return true;
-  const parts = zonedParts(now, when.tz);
   if (when.windows && !when.windows.some((window) => windowContains(window, parts.minutesOfDay))) return false;
   if (when.days && !when.days.includes(parts.weekday)) return false;
   if (when.dateRange && !dateRangeContains(when.dateRange, parts.date)) return false;
   if (when.holidays && !holidaysMatch(when.holidays, holidays, parts.date)) return false;
   return true;
+}
+
+/** Does `rule` match the instant `now`? */
+export function ruleMatches(now: Date, rule: Rule, holidays: HolidayIndex): boolean {
+  const when = rule.when;
+  if (!when) return true;
+  return ruleMatchesParts(zonedParts(now, when.tz), rule, holidays);
 }
 
 export interface PickResult {
@@ -170,6 +181,8 @@ export function ruleIgnoringHolidays(now: Date, rule: Rule): boolean {
  * Earliest minute boundary strictly after `now` at which `pickModel` may change
  * model or active rule. Returns `undefined` when no change happens within
  * `maxMinutes`, so callers can tell "no known boundary" from a real one.
+ *
+ * `zonedParts` is computed once per minute per distinct zone (not per rule).
  */
 export function nextBoundary(
   now: Date,
@@ -178,11 +191,27 @@ export function nextBoundary(
   maxMinutes = 8 * 24 * 60,
 ): Date | undefined {
   if (rules.length === 0) return undefined;
-  const start = (Math.floor(now.getTime() / MINUTE_MS) + 1) * MINUTE_MS;
+  const zones = [...new Set(rules.map((rule) => rule.when?.tz ?? localTimeZone()))];
   const currentKey = selectionKey(pickModel(now, rules, holidays));
+  const start = (Math.floor(now.getTime() / MINUTE_MS) + 1) * MINUTE_MS;
+  const partsByZone = new Map<string, ZonedParts>();
   for (let step = 0; step < maxMinutes; step++) {
     const candidate = new Date(start + step * MINUTE_MS);
-    if (selectionKey(pickModel(candidate, rules, holidays)) !== currentKey) return candidate;
+    for (const zone of zones) partsByZone.set(zone, zonedParts(candidate, zone));
+    const picked = pickFromParts(partsByZone, rules, holidays);
+    if (selectionKey(picked) !== currentKey) return candidate;
+  }
+  return undefined;
+}
+
+function pickFromParts(
+  partsByZone: ReadonlyMap<string, ZonedParts>,
+  rules: readonly Rule[],
+  holidays: HolidayIndex,
+): PickResult | undefined {
+  for (const rule of rules) {
+    const parts = partsByZone.get(rule.when?.tz ?? localTimeZone());
+    if (parts && ruleMatchesParts(parts, rule, holidays)) return { model: rule.model, ruleIndex: rule.index };
   }
   return undefined;
 }

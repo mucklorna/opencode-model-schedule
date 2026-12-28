@@ -1,19 +1,7 @@
 /** Day of week names accepted in `when.days`. */
 export type Day = "Mon" | "Tue" | "Wed" | "Thu" | "Fri" | "Sat" | "Sun";
 
-export const DAYS: readonly Day[] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-
-const SHORT_TO_DAY: Readonly<Record<string, Day>> = {
-  Mon: "Mon",
-  Tue: "Tue",
-  Wed: "Wed",
-  Thu: "Thu",
-  Fri: "Fri",
-  Sat: "Sat",
-  Sun: "Sun",
-};
-
-const WEEKDAY_SHORT: Readonly<Record<string, Day>> = {
+const DAY_LOOKUP: Readonly<Record<string, Day>> = {
   Mon: "Mon",
   Tue: "Tue",
   Wed: "Wed",
@@ -79,7 +67,7 @@ export interface ParseResult {
 
 /** Normalize an `Intl.DateTimeFormat` weekday string ("Mon", "Sun") to a `Day`. */
 export function weekdayFromIntl(short: string): Day | undefined {
-  return WEEKDAY_SHORT[short];
+  return DAY_LOOKUP[short];
 }
 
 /** Normalize `Mon`-style weekday (exactly three letters), case-insensitively. */
@@ -87,7 +75,7 @@ export function parseDay(raw: string): Day | undefined {
   const trimmed = raw.trim();
   if (!/^[A-Za-z]{3}$/.test(trimmed)) return undefined;
   const normalized = trimmed[0]!.toUpperCase() + trimmed.slice(1).toLowerCase();
-  return SHORT_TO_DAY[normalized];
+  return DAY_LOOKUP[normalized];
 }
 
 export function isValidDateString(raw: string): boolean {

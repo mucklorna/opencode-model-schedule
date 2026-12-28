@@ -79,20 +79,29 @@ export function defineModelSchedule(deps: ModelScheduleDeps = {}) {
 
       const abort = new AbortController();
       let eventTimer: ReturnType<typeof setTimeout> | undefined;
+      let eventForceTimer: ReturnType<typeof setTimeout> | undefined;
+      const runEventRefresh = () => {
+        if (eventTimer !== undefined) clearTimeout(eventTimer);
+        if (eventForceTimer !== undefined) clearTimeout(eventForceTimer);
+        eventTimer = undefined;
+        eventForceTimer = undefined;
+        void engine
+          .refresh("event")
+          .then(async (result) => {
+            if (result.changed) await ctx.model.reload();
+          })
+          .catch((error) => warn(`registry refresh failed: ${String(error)}`));
+      };
       const eventSubscription = (async () => {
         if (!ctx.event) return;
         try {
           for await (const _event of ctx.event.subscribe({ types: [...REGISTRY_EVENTS], signal: abort.signal })) {
+            // Debounce bursts, but never postpone a refresh indefinitely.
+            if (eventTimer === undefined && eventForceTimer === undefined) {
+              eventForceTimer = setTimeout(runEventRefresh, 2000);
+            }
             if (eventTimer !== undefined) clearTimeout(eventTimer);
-            eventTimer = setTimeout(() => {
-              eventTimer = undefined;
-              void engine
-                .refresh("event")
-                .then(async (result) => {
-                  if (result.changed) await ctx.model.reload();
-                })
-                .catch((error) => warn(`registry refresh failed: ${String(error)}`));
-            }, 200);
+            eventTimer = setTimeout(runEventRefresh, 200);
           }
         } catch {
           // Event stream is optional: the heartbeat still refreshes on its own.
@@ -107,6 +116,7 @@ export function defineModelSchedule(deps: ModelScheduleDeps = {}) {
       } catch (error) {
         abort.abort();
         if (eventTimer !== undefined) clearTimeout(eventTimer);
+        if (eventForceTimer !== undefined) clearTimeout(eventForceTimer);
         void eventSubscription.catch(() => undefined);
         engine.dispose();
         await rpcRegistration?.dispose();
@@ -117,6 +127,7 @@ export function defineModelSchedule(deps: ModelScheduleDeps = {}) {
       return async () => {
         abort.abort();
         if (eventTimer !== undefined) clearTimeout(eventTimer);
+        if (eventForceTimer !== undefined) clearTimeout(eventForceTimer);
         void eventSubscription.catch(() => undefined);
         engine.dispose();
         ready = false;

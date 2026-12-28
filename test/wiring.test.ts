@@ -185,7 +185,6 @@ describe("wiring", () => {
         home: dir,
         cacheDir: join(dir, "cache"),
         warn: (text) => warnings.push(text),
-        info: () => {},
         watch: () => ({ close: () => {} }),
         timers: { setTimer: () => () => {}, setInterval: () => () => {} },
       });
@@ -215,7 +214,6 @@ describe("wiring", () => {
         now: () => new Date(Date.UTC(2026, 0, 6, 2, 0)),
         localTz: "UTC",
         warn: (text) => warnings.push(text),
-        info: () => {},
         watch: () => ({ close: () => {} }),
         timers: { setTimer: () => () => {}, setInterval: () => () => {} },
         fetchImpl: (async () => new Response("[]", { status: 200 })) as unknown as typeof fetch,
@@ -269,7 +267,6 @@ describe("wiring", () => {
         home: dir,
         cacheDir: join(dir, "cache"),
         warn: (text) => warnings.push(text),
-        info: () => {},
         watch: () => ({ close: () => {} }),
         timers: { setTimer: () => () => {}, setInterval: () => () => {} },
       });

@@ -68,9 +68,8 @@ export interface EngineDeps {
 export function buildHolidayPieces(
   rules: readonly Rule[],
   overrideDates: ReadonlyMap<string, readonly string[]>,
-): { overrides: CountryOverrides; diagnostics: string[] } {
+): CountryOverrides {
   const overrides = new Map<string, { dates: Set<string>; years: Set<string> }>();
-  const diagnostics: string[] = [];
   for (const rule of rules) {
     const cond = rule.when?.holidays;
     if (!cond) continue;
@@ -80,7 +79,7 @@ export function buildHolidayPieces(
       if (dates && dates.length > 0) addOverride(overrides, cond.country, dates);
     }
   }
-  return { overrides, diagnostics };
+  return overrides;
 }
 
 const MAX_TIMER_MS = 12 * 60 * 60 * 1000;
@@ -275,7 +274,7 @@ export class ModelScheduleEngine {
     }
     for (const diagnostic of overrideDiagnostics) this.warnCurrent(diagnostic);
     if (this.disposed) return { changed: false };
-    const { overrides } = buildHolidayPieces(validRules, overrideDates);
+    const overrides = buildHolidayPieces(validRules, overrideDates);
     const holidays = buildHolidayIndex(overrides, this.cacheReader());
 
     // Commit the new snapshot atomically after all awaits.
@@ -285,6 +284,9 @@ export class ModelScheduleEngine {
     this.holidays = holidays;
     this.rules = validRules;
     this.pruneWatchers(new Set([this.deps.scheduleFile, ...overridePaths]));
+    // Re-arm the schedule watcher too: the file or its directory may have
+    // appeared only now (a failed watcher at start never retried itself).
+    this.watchPath(this.deps.scheduleFile);
 
     const selected = pickModel(now, validRules, holidays);
     this.warnMissingHolidays(now, validRules, holidays);
@@ -399,6 +401,7 @@ export class ModelScheduleEngine {
         if (result.changed && !this.disposed) {
           this.reloadIfChanged(this.refresh("holidays"), "holiday refresh failed");
         } else {
+          if (this.syncWarnings.size > 0) this.publishStatus();
           this.flushPendingSync();
         }
       })
@@ -407,6 +410,7 @@ export class ModelScheduleEngine {
         const text = `holiday sync failed: ${String(error)}`;
         this.syncWarnings.add(text);
         this.logOnce(text);
+        this.publishStatus();
         this.flushPendingSync();
       });
   }
@@ -415,7 +419,7 @@ export class ModelScheduleEngine {
     const pending = this.pendingSync;
     if (!pending || this.disposed || this.syncing) return;
     this.pendingSync = undefined;
-    this.kickHolidaySync(pending.rules, pending.now);
+    this.kickHolidaySync(pending.rules, this.now());
   }
 
   /** Add a warning to the current status and print it once per distinct text. */
@@ -489,9 +493,6 @@ export class ModelScheduleEngine {
     this.rules = [];
     this.selected = undefined;
   }
-
-  /** Resolve a rule's `holidays.file` relative to the schedule file; exported for tests. */
-  static resolveOverridePath = resolveOverridePath;
 }
 
 export type { HolidayIndex, ModelRef };

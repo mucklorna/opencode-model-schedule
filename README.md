@@ -173,6 +173,8 @@ The model can belong to any provider: `{ "providerID": "OtherProvider", "modelID
 - `model.variant` is not applied.
 - Holiday calendars from Nager.Date can lag behind official announcements (for example CN) — use overrides.
 - DST transitions: wall-clock windows are interpreted in the rule's time zone. A window that falls entirely inside a skipped hour never matches; a repeated hour matches both occurrences (the local wall time repeats).
+- A window cannot span a full day: `24:00` is rejected, so `00:00-23:59` leaves out the last minute of the day. Add a second rule (a fallback without `when`) for the remaining minute.
+- Unknown keys in the schedule root discard the whole file (fail-safe against typos like `"ruls"`); unknown keys in a single rule discard only that rule.
 
 ## Status in TUI and GUI
 

@@ -89,7 +89,6 @@ function makeHarness(options: {
     now: () => currentNow,
     localTz: options.localTz ?? "UTC",
     warn: (text) => warnings.push(text),
-    info: () => {},
     cacheDir: options.cacheDir ?? join(dir, "cache"),
     timers,
     watch: () => ({ close: () => {} }),
@@ -799,9 +798,8 @@ describe("buildHolidayPieces", () => {
       }),
       "/cfg/model-schedule.jsonc",
     ).schedule.rules;
-    const pieces = buildHolidayPieces(rules, new Map([["/cfg/cn.jsonc", ["2027-01-01"]]]));
-    expect(pieces.diagnostics).toEqual([]);
-    const cn = pieces.overrides.get("CN");
+    const overrides = buildHolidayPieces(rules, new Map([["/cfg/cn.jsonc", ["2027-01-01"]]]));
+    const cn = overrides.get("CN");
     expect(cn).toBeDefined();
     expect([...(cn?.dates ?? [])].sort()).toEqual(["2026-01-01", "2027-01-01"]);
     expect([...(cn?.years ?? [])].sort()).toEqual(["2026", "2027"]);
@@ -814,8 +812,7 @@ describe("buildHolidayPieces", () => {
       }),
       "/cfg/model-schedule.jsonc",
     ).schedule.rules;
-    const pieces = buildHolidayPieces(rules, new Map());
-    expect(pieces.diagnostics).toEqual([]);
-    expect(pieces.overrides.size).toBe(0);
+    const overrides = buildHolidayPieces(rules, new Map());
+    expect(overrides.size).toBe(0);
   });
 });

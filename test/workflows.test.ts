@@ -72,18 +72,25 @@ describe("CI and release configuration", () => {
 
   test("package exports resolve to shipped files and include tui, rpc and gui", () => {
     const pkg = JSON.parse(read("package.json")) as {
-      exports: Record<string, string>;
+      exports: Record<string, unknown>;
       files: string[];
       scripts: Record<string, string>;
     };
+    // The "." export may carry conditions (types/import); flatten to file paths.
+    const flatten = (target: unknown): string | undefined =>
+      typeof target === "string" ? target : target && typeof target === "object" ? Object.values(target).map(flatten).find(Boolean) : undefined;
     for (const [key, target] of Object.entries(pkg.exports)) {
-      expect(() => read(target)).not.toThrow();
+      const file = flatten(target);
+      expect(file).toBeDefined();
+      expect(existsSync(join(import.meta.dir, "..", file ?? ""))).toBe(true);
       expect(key).toMatch(/^\./);
     }
-    expect(pkg.exports["./rpc"]).toBe("./src/rpc.ts");
-    expect(pkg.exports["./tui"]).toBe("./src/tui.ts");
-    expect(pkg.exports["./gui-experimental"]).toBe("./gui/plugin.toml");
-    expect(pkg.files).toContain("gui");
+    expect(flatten(pkg.exports["."])).toBe("./src/index.ts");
+    expect(flatten(pkg.exports["./rpc"])).toBe("./src/rpc.ts");
+    expect(flatten(pkg.exports["./tui"])).toBe("./src/tui.ts");
+    expect(flatten(pkg.exports["./gui-experimental"])).toBe("./gui/plugin.toml");
+    expect(pkg.files).toEqual(expect.arrayContaining(["src", "gui", "docs", "SECURITY.md"]));
     expect(pkg.scripts["typecheck:gui"]).toBe("tsc --noEmit -p gui");
+    expect(pkg.scripts["check"]).toContain("tsc --noEmit -p gui");
   });
 });

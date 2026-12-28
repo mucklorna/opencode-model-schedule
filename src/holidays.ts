@@ -19,6 +19,11 @@ export interface CountryOverride {
 export type CountryOverrides = ReadonlyMap<string, CountryOverride>;
 
 const NAGER_URL = "https://date.nager.at/api/v3/PublicHolidays";
+/** Fallback source for China, tried only when Nager.Date does not answer. */
+export const HOLIDAY_CN_URLS = [
+  "https://raw.githubusercontent.com/NateScarlet/holiday-cn/master",
+  "https://cdn.jsdelivr.net/gh/NateScarlet/holiday-cn@master",
+] as const;
 export const DEFAULT_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 export const DEFAULT_RETRY_BACKOFF_MS = 60 * 60 * 1000;
 const FETCH_TIMEOUT_MS = 10_000;
@@ -133,15 +138,12 @@ export interface NagerFetchResult {
   readonly error?: string;
 }
 
-/** Fetch global public holidays for a country-year from Nager.Date. */
-export async function fetchNagerHolidays(
-  country: string,
-  year: number,
-  fetchImpl: typeof fetch = fetch,
-  timeoutMs = FETCH_TIMEOUT_MS,
+async function fetchJson(
+  url: string,
+  fetchImpl: typeof fetch,
+  timeoutMs: number,
   signal?: AbortSignal,
-): Promise<NagerFetchResult> {
-  const url = `${NAGER_URL}/${year}/${encodeURIComponent(country.toUpperCase())}`;
+): Promise<{ ok: true; payload: unknown } | NagerFetchResult> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   const onAbort = () => controller.abort();
@@ -154,22 +156,97 @@ export async function fetchNagerHolidays(
     if (!response.ok) {
       return { ok: false, status: response.status, error: `HTTP ${response.status}` };
     }
-    const payload = (await response.json()) as unknown;
-    if (!Array.isArray(payload)) return { ok: false, error: "unexpected response shape" };
-    const dates: string[] = [];
-    for (const item of payload) {
-      if (item && typeof item === "object" && (item as { global?: unknown }).global === true) {
-        const date = (item as { date?: unknown }).date;
-        if (typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(date) && !dates.includes(date)) dates.push(date);
-      }
-    }
-    return { ok: true, dates };
+    return { ok: true, payload: (await response.json()) as unknown };
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : String(error) };
   } finally {
     clearTimeout(timer);
     signal?.removeEventListener("abort", onAbort);
   }
+}
+
+/** Fetch global public holidays for a country-year from Nager.Date. */
+export async function fetchNagerHolidays(
+  country: string,
+  year: number,
+  fetchImpl: typeof fetch = fetch,
+  timeoutMs = FETCH_TIMEOUT_MS,
+  signal?: AbortSignal,
+): Promise<NagerFetchResult> {
+  const url = `${NAGER_URL}/${year}/${encodeURIComponent(country.toUpperCase())}`;
+  const response = await fetchJson(url, fetchImpl, timeoutMs, signal);
+  if (!response.ok) return response;
+  if (!("payload" in response)) return response;
+  if (!Array.isArray(response.payload)) return { ok: false, error: "unexpected response shape" };
+  const dates: string[] = [];
+  for (const item of response.payload) {
+    if (item && typeof item === "object" && (item as { global?: unknown }).global === true) {
+      const date = (item as { date?: unknown }).date;
+      if (typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(date) && !dates.includes(date)) dates.push(date);
+    }
+  }
+  return { ok: true, dates };
+}
+
+/**
+ * Fetch Chinese public holidays from NateScarlet/holiday-cn: a JSON object
+ * `{ year, days: [{ date, isOffDay }] }`. Only `isOffDay: true` days are
+ * holidays; adjusted working weekends are ignored. Tries the mirrors in order.
+ */
+export async function fetchHolidayCn(
+  year: number,
+  fetchImpl: typeof fetch = fetch,
+  timeoutMs = FETCH_TIMEOUT_MS,
+  signal?: AbortSignal,
+): Promise<NagerFetchResult> {
+  let lastError: NagerFetchResult = { ok: false, error: "no source tried" };
+  for (const base of HOLIDAY_CN_URLS) {
+    const response = await fetchJson(`${base}/${year}.json`, fetchImpl, timeoutMs, signal);
+    if (!response.ok) {
+      lastError = response;
+      if (signal?.aborted) return lastError;
+      continue;
+    }
+    if (!("payload" in response)) {
+      lastError = response;
+      continue;
+    }
+    const payload = response.payload as { days?: unknown } | null;
+    if (!payload || typeof payload !== "object" || !Array.isArray(payload.days)) {
+      lastError = { ok: false, error: "unexpected response shape" };
+      continue;
+    }
+    const dates: string[] = [];
+    for (const item of payload.days) {
+      if (!item || typeof item !== "object") continue;
+      const day = item as { date?: unknown; isOffDay?: unknown };
+      if (day.isOffDay === true && typeof day.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(day.date) && !dates.includes(day.date)) {
+        dates.push(day.date);
+      }
+    }
+    return { ok: true, dates };
+  }
+  return lastError;
+}
+
+/** Fetch holidays for a country-year, falling back to holiday-cn for China. */
+export async function fetchHolidays(
+  country: string,
+  year: number,
+  fetchImpl: typeof fetch = fetch,
+  timeoutMs = FETCH_TIMEOUT_MS,
+  signal?: AbortSignal,
+): Promise<NagerFetchResult> {
+  const primary = await fetchNagerHolidays(country, year, fetchImpl, timeoutMs, signal);
+  if (primary.ok || signal?.aborted) return primary;
+  if (country.toUpperCase() !== "CN") return primary;
+  const fallback = await fetchHolidayCn(year, fetchImpl, timeoutMs, signal);
+  if (fallback.ok) return fallback;
+  return {
+    ok: false,
+    status: 400 <= (primary.status ?? 0) && (primary.status ?? 0) < 500 ? primary.status : undefined,
+    error: `Nager.Date: ${primary.error ?? "error"}; holiday-cn: ${fallback.error ?? "error"}`,
+  };
 }
 
 export interface HolidaySyncOptions {
@@ -226,7 +303,7 @@ export async function syncHolidays(options: HolidaySyncOptions): Promise<{ chang
       }
       const lastFailure = failures.get(key);
       if (lastFailure !== undefined && now.getTime() - lastFailure < backoffMs) continue;
-      const result = await fetchNagerHolidays(country, year, fetchImpl, FETCH_TIMEOUT_MS, options.signal);
+      const result = await fetchHolidays(country, year, fetchImpl, FETCH_TIMEOUT_MS, options.signal);
       if (options.signal?.aborted) return { changed };
       if (result.ok && result.dates) {
         const temp = `${path}.tmp-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;

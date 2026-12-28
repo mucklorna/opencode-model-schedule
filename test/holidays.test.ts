@@ -6,6 +6,8 @@ import {
   addOverride,
   buildHolidayIndex,
   collectHolidayNeeds,
+  fetchHolidayCn,
+  fetchHolidays,
   fetchNagerHolidays,
   fileCacheReader,
   holidayCachePath,
@@ -268,6 +270,85 @@ describe("holidays", () => {
       throw new Error("boom");
     }) as unknown as typeof fetch;
     expect((await fetchNagerHolidays("CN", 2026, boom)).error).toBe("boom");
+  });
+
+  test("fetchHolidays falls back to holiday-cn for China when Nager fails", async () => {
+    const urls: string[] = [];
+    const fetchImpl = (async (url: string) => {
+      urls.push(String(url));
+      if (String(url).startsWith("https://date.nager.at/")) return jsonResponse({}, 503);
+      return jsonResponse({
+        year: 2026,
+        days: [
+          { name: "元旦", date: "2026-01-01", isOffDay: true },
+          { name: "调休", date: "2026-01-04", isOffDay: false },
+          { name: "春节", date: "2026-02-17", isOffDay: true },
+        ],
+      });
+    }) as unknown as typeof fetch;
+    const result = await fetchHolidays("CN", 2026, fetchImpl);
+    expect(result).toEqual({ ok: true, dates: ["2026-01-01", "2026-02-17"] });
+    expect(urls[0]).toContain("date.nager.at/api/v3/PublicHolidays/2026/CN");
+    expect(urls[1]).toContain("raw.githubusercontent.com/NateScarlet/holiday-cn/master/2026.json");
+  });
+
+  test("fetchHolidays uses Nager when it answers and does not touch holiday-cn", async () => {
+    const urls: string[] = [];
+    const fetchImpl = (async (url: string) => {
+      urls.push(String(url));
+      return jsonResponse([{ date: "2026-01-01", global: true }]);
+    }) as unknown as typeof fetch;
+    const result = await fetchHolidays("CN", 2026, fetchImpl);
+    expect(result).toEqual({ ok: true, dates: ["2026-01-01"] });
+    expect(urls).toHaveLength(1);
+  });
+
+  test("fetchHolidays does not use holiday-cn for other countries", async () => {
+    const urls: string[] = [];
+    const fetchImpl = (async (url: string) => {
+      urls.push(String(url));
+      return jsonResponse({}, 500);
+    }) as unknown as typeof fetch;
+    const result = await fetchHolidays("DE", 2026, fetchImpl);
+    expect(result.ok).toBe(false);
+    expect(urls).toHaveLength(1);
+    expect(urls[0]).toContain("/2026/DE");
+  });
+
+  test("fetchHolidayCn tries the jsDelivr mirror when raw GitHub fails", async () => {
+    const urls: string[] = [];
+    const fetchImpl = (async (url: string) => {
+      urls.push(String(url));
+      if (String(url).includes("raw.githubusercontent.com")) return jsonResponse({}, 502);
+      return jsonResponse({ year: 2027, days: [{ date: "2027-01-01", isOffDay: true }] });
+    }) as unknown as typeof fetch;
+    const result = await fetchHolidayCn(2027, fetchImpl);
+    expect(result).toEqual({ ok: true, dates: ["2027-01-01"] });
+    expect(urls).toHaveLength(2);
+    expect(urls[1]).toContain("cdn.jsdelivr.net/gh/NateScarlet/holiday-cn@master/2027.json");
+  });
+
+  test("fetchHolidayCn reports both mirror failures and bad payloads", async () => {
+    const bad = (async () => jsonResponse({ days: "nope" })) as unknown as typeof fetch;
+    const result = await fetchHolidayCn(2026, bad);
+    expect(result.ok).toBe(false);
+    expect(result.error).toContain("shape");
+    const offline = (async () => {
+      throw new Error("offline");
+    }) as unknown as typeof fetch;
+    const failed = await fetchHolidayCn(2026, offline);
+    expect(failed.ok).toBe(false);
+    expect(failed.error).toBe("offline");
+  });
+
+  test("fetchHolidays combines both errors for China", async () => {
+    const fetchImpl = (async () => {
+      throw new Error("offline");
+    }) as unknown as typeof fetch;
+    const result = await fetchHolidays("CN", 2026, fetchImpl);
+    expect(result.ok).toBe(false);
+    expect(result.error).toContain("Nager.Date: offline");
+    expect(result.error).toContain("holiday-cn: offline");
   });
 
   test("override file beats nager", () => {

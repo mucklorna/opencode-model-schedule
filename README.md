@@ -100,6 +100,8 @@ How matching works:
 
 Holiday data comes from [Nager.Date](https://date.nager.at) (`GET https://date.nager.at/api/v3/PublicHolidays/{year}/{CC}`, no API key). Only entries with `global: true` are used. No runtime dependency is installed for holidays.
 
+**China fallback**: when Nager.Date does not answer (network error, timeout, non-2xx), for `country: "CN"` only the plugin tries [NateScarlet/holiday-cn](https://github.com/NateScarlet/holiday-cn) — `https://raw.githubusercontent.com/NateScarlet/holiday-cn/master/{year}.json`, then the jsDelivr mirror. Only days with `isOffDay: true` are counted as holidays; adjusted working weekends are ignored. `holiday-cn` is more accurate for China than Nager.Date (which lists only a subset of the statutory days).
+
 - **Cache**: `<cacheDir>/holidays/{CC}-{YYYY}.json`, where `<cacheDir>` is `$XDG_CACHE_HOME/opencode` when `XDG_CACHE_HOME` is set and `~/.cache/opencode` otherwise. An entry is fresh for 24 hours. If the network fails, a stale entry is still used. Entries are written atomically.
 - **Background only**: the schedule transformation never touches the network; the cache is read synchronously and stale entries are refreshed in the background. After a refresh the model is recalculated and reloaded if the selection changed.
 - **Unknown data fails safe**: if there is no cached entry and no override for a country/date, any rule with that `holidays` condition does not match and a warning is logged. An `exclude` rule is therefore skipped when holiday data is missing.
@@ -171,7 +173,8 @@ The model can belong to any provider: `{ "providerID": "OtherProvider", "modelID
 
 - Only the default model is set. Per-request routing (`experimental.model.resolve`) is not used: it is experimental and restricted to the same provider.
 - `model.variant` is not applied.
-- Holiday calendars from Nager.Date can lag behind official announcements (for example CN) — use overrides.
+- Nager.Date is the primary holiday source; for China it is the fallback to [holiday-cn](https://github.com/NateScarlet/holiday-cn) (two mirrors) when Nager.Date fails. Adjusted Chinese working weekends (`isOffDay: false`) are not modelled as `workdays`.
+- Holiday calendars can lag behind official announcements — use `holidays.dates` / `holidays.file` overrides.
 - DST transitions: wall-clock windows are interpreted in the rule's time zone. A window that falls entirely inside a skipped hour never matches; a repeated hour matches both occurrences (the local wall time repeats).
 - A window cannot span a full day: `24:00` is rejected, so `00:00-23:59` leaves out the last minute of the day. Add a second rule (a fallback without `when`) for the remaining minute.
 - Unknown keys in the schedule root discard the whole file (fail-safe against typos like `"ruls"`); unknown keys in a single rule discard only that rule.

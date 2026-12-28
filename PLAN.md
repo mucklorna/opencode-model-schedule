@@ -1,6 +1,6 @@
 # План: плагин opencode-model-schedule (v4)
 
-Директория: C:\Users\akonovalov\github-mucklorna\opencode-model-schedule
+Директория: C:\Users\mucklorna\github-mucklorna\opencode-model-schedule
 
 Метод: Plan-Driven. Цель — новый пакет с нетривиальным движком расписаний (окна, дни недели, пояса, праздники); артефакт-план до кода.
 

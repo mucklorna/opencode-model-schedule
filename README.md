@@ -21,11 +21,19 @@ The schedule lives in its own JSONC file (`~/.config/opencode/model-schedule.jso
 - **Safe by default** — parse failures keep the last valid schedule; unknown holiday data fails safe; the transform only applies models that still exist in the registry.
 - **Complete** — windows (crossing midnight), weekdays, time zones, date ranges, holidays with overrides; status over RPC; `/schedule` in the TUI; a Desktop panel.
 - **Zero runtime dependencies** — only `@opencode/plugin`; holidays come from the free Nager.Date API, cached locally.
-- **Tested** — 153 tests, 97% line coverage, CI on Linux and Windows.
+- **Tested** — 185 tests, 98% line coverage, CI on Linux and Windows.
 
 ## Install
 
-Add the plugin to `~/.config/opencode/opencode.json` (or `opencode.jsonc`):
+From the console (adds the plugin to the global OpenCode configuration):
+
+```sh
+opencode plugin add @mucklorna/opencode-model-schedule
+```
+
+Update later with `opencode plugin update` and check what is installed with `opencode plugin list`.
+
+Or add the plugin to `~/.config/opencode/opencode.json` (or `opencode.jsonc`) with options:
 
 ```jsonc
 {
@@ -186,6 +194,28 @@ The package ships a TUI part and a Desktop GUI part beside the server part. Both
 - **TUI**: slash command `/schedule` (alias `/ms`) opens a status dialog with a hint per blocking issue and a note when the last valid schedule is still active; schedule warnings are surfaced as warning toasts for the current location.
 - **GUI (Desktop)**: a "Model Schedule" panel with the same status, a Refresh button (calls the `refresh` RPC method), and a command to toggle it (`mod+alt+s`, slash `/schedule`). Missing setup is shown as a calm "Setup needed" card; invalid files and refresh failures show a danger callout with a hint.
 - **RPC** (`@mucklorna/opencode-model-schedule/rpc`): `status`, `refresh`, and the `updated` event for other plugins and clients.
+
+### Screenshots
+
+| Active schedule | Setup needed (no file yet) |
+| --- | --- |
+| ![Active schedule panel with human-readable rules](docs/screenshots/desktop-active.png) | ![Missing schedule file panel with hint](docs/screenshots/desktop-setup-needed.png) |
+
+| Invalid JSON — last valid schedule kept | Every rule is invalid |
+| --- | --- |
+| ![Invalid JSON callout with hint and last valid schedule](docs/screenshots/desktop-invalid-json.png) | ![Invalid rules with warnings](docs/screenshots/desktop-invalid-rules.png) |
+
+TUI `/schedule` for the active schedule:
+
+```text
+Model: Acme/acme-fast (rule 1)
+Rules: 2 of 2 valid
+Next change: 2026-12-28T10:00:00.000Z
+Schedule:
+  Rule 1: Mon–Fri 01:00–04:00 (UTC) → Acme/acme-fast  (active)
+  Rule 2: Always → Acme/acme-fallback
+Schedule file: ~/.config/opencode/model-schedule.jsonc
+```
 
 `status` carries structured `issues` (`level`, `code`, `message`, optional `path`), `state` (`ok`, `missing`, `invalid`), `lastGoodKept`, and `schedule` — the valid rules in file order as `{ index, when, providerID, modelID, active }`, where `when` is plain language such as `Mon–Fri 01:00–04:00 (UTC)`, `Daily 22:00–02:00 (next day) (Asia/Shanghai)`, `Except CN holidays`, or `Always`. Error codes: `file-missing`, `file-unreadable`, `invalid-json`, `invalid-schedule`, `no-valid-rules`, `refresh-failed`. Missing or invalid files produce a short human-friendly message (`Invalid JSON at line L, column C: …` for syntax errors) with the path shown separately; if a valid schedule was already applied, it stays active (`lastGoodKept: true`) and the default model stays unchanged.
 

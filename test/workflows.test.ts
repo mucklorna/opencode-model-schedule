@@ -58,6 +58,9 @@ describe("CI and release configuration", () => {
     const codeql = read(".github/workflows/codeql.yml");
     expect(codeql).toContain("javascript-typescript");
     expect(codeql).toContain("cron:");
+    const ci = read(".github/workflows/ci.yml");
+    expect(ci).toContain("commit-messages");
+    expect(ci).toContain("scripts/check-commit.mjs");
     for (const path of [
       ".github/dependabot.yml",
       "SECURITY.md",
@@ -65,6 +68,9 @@ describe("CI and release configuration", () => {
       "CODE_OF_CONDUCT.md",
       "docs/ARCHITECTURE.md",
       "scripts/release-notes.mjs",
+      "scripts/check-commit.mjs",
+      ".githooks/prepare-commit-msg",
+      ".gitmessage",
     ]) {
       expect(existsSync(join(import.meta.dir, "..", path))).toBe(true);
     }

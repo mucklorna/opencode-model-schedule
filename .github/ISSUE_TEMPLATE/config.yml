@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: OpenCode documentation
+    url: https://opencode.ai/docs/
+    about: How OpenCode plugins, permissions, and MCP servers work.
+  - name: OpenCode plugin server API
+    url: https://opencode.ai/docs/build/plugins/server/
+    about: The transforms, hooks, and the model registry this plugin uses.
+  - name: Nager.Date
+    url: https://date.nager.at
+    about: The public holiday API this plugin downloads from (no API key).

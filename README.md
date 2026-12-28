@@ -1,8 +1,27 @@
 # opencode-model-schedule
 
+[![CI](https://github.com/mucklorna/opencode-model-schedule/actions/workflows/ci.yml/badge.svg)](https://github.com/mucklorna/opencode-model-schedule/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+[![OpenCode plugin](https://img.shields.io/badge/opencode-plugin-blue)](https://opencode.ai/docs/plugins/)
+[![npm version](https://img.shields.io/npm/v/@mucklorna/opencode-model-schedule)](https://www.npmjs.com/package/@mucklorna/opencode-model-schedule)
+[![zizmor](https://github.com/mucklorna/opencode-model-schedule/actions/workflows/workflows-lint.yml/badge.svg)](https://github.com/mucklorna/opencode-model-schedule/actions/workflows/workflows-lint.yml)
+[![CodeQL](https://github.com/mucklorna/opencode-model-schedule/actions/workflows/codeql.yml/badge.svg)](https://github.com/mucklorna/opencode-model-schedule/actions/workflows/codeql.yml)
+[![Coverage](https://img.shields.io/badge/coverage-90%25%20gate-brightgreen)](bunfig.toml)
+[![Runtime: Bun >=1.4](https://img.shields.io/badge/runtime-Bun%20%3E%3D1.4-black?logo=bun&logoColor=white)](https://bun.sh)
+[![npm provenance](https://img.shields.io/badge/npm-provenance-brightgreen?logo=npm)](https://www.npmjs.com/package/@mucklorna/opencode-model-schedule)
+[![TypeScript: strict](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)](tsconfig.json)
+[![Platforms](https://img.shields.io/badge/platform-Linux%20%7C%20Windows-blue)](https://github.com/mucklorna/opencode-model-schedule/actions/workflows/ci.yml)
+[![Dependencies: Nager.Date](https://img.shields.io/badge/holidays-Nager.Date-0052CC)](https://date.nager.at)
+[![Security Policy](https://img.shields.io/badge/security-policy-blue)](SECURITY.md)
+
 Pick the default OpenCode model from a time-based schedule: time windows, weekdays, time zones, date ranges, and public holidays.
 
 The schedule lives in its own JSONC file (`~/.config/opencode/model-schedule.jsonc` by default; `$XDG_CONFIG_HOME/opencode/model-schedule.jsonc` when `XDG_CONFIG_HOME` is set). The plugin applies the first matching rule as the default model whenever the current time changes slot, the schedule file changes, or the holiday data is refreshed. Changes are picked up live, without restarting OpenCode. It sets the default model for new sessions on a schedule; it does not route individual requests.
+
+- **Safe by default** — parse failures keep the last valid schedule; unknown holiday data fails safe; the transform only applies models that still exist in the registry.
+- **Complete** — windows (crossing midnight), weekdays, time zones, date ranges, holidays with overrides; status over RPC; `/schedule` in the TUI; a Desktop panel.
+- **Zero runtime dependencies** — only `@opencode/plugin`; holidays come from the free Nager.Date API, cached locally.
+- **Tested** — 153 tests, 97% line coverage, CI on Linux and Windows.
 
 ## Install
 
@@ -167,10 +186,26 @@ The package ships a TUI part and a Desktop GUI part beside the server part. Both
 
 ```sh
 bun install
-bun test
-bun run typecheck
-bun run typecheck:gui
+bun run check      # bun test + tsc --noEmit (src) + tsc --noEmit -p gui
+bun run test:coverage
 ```
+
+CI runs the same checks on GitHub Actions with Bun (`.github/workflows/ci.yml`).
+Workflow security is covered by zizmor and actionlint
+(`.github/workflows/workflows-lint.yml`, SARIF in code scanning) and the
+TypeScript sources by CodeQL (`.github/workflows/codeql.yml`). Dependencies are
+updated by Dependabot (bun + github-actions ecosystems). Releases run through
+[release-please](https://github.com/googleapis/release-please-action): merging
+its release PR tags the version and dispatches the publish workflow, which
+verifies the tag, publishes the npm package (Trusted Publishing with an
+optional `NPM_TOKEN` fallback), signs the tarball with cosign, and creates the
+GitHub Release with artifacts. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
+for the module map and the security model.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow, checks and commit
+conventions. Report vulnerabilities privately per [SECURITY.md](SECURITY.md).
 
 ## License
 

@@ -49,6 +49,14 @@ function allowAll(): ModelValidator {
   return () => ({ ok: true });
 }
 
+async function waitFor(fn: () => boolean, timeoutMs = 2000): Promise<void> {
+  const start = Date.now();
+  while (!fn()) {
+    if (Date.now() - start > timeoutMs) throw new Error("condition not met within timeout");
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+}
+
 interface Harness {
   engine: ModelScheduleEngine;
   warnings: string[];
@@ -247,7 +255,7 @@ describe("engine", () => {
       // Move the clock past the window end (04:00) and fire the boundary timer
       h.setNow(new Date(Date.UTC(2026, 0, 6, 4, 0)));
       h.timers.fireBoundary();
-      await new Promise((resolve) => setTimeout(resolve, 20));
+      await waitFor(() => h.reloads() === 1);
       expect(h.engine.currentModel()?.modelID).toBe("fallback");
       expect(h.reloads()).toBe(1);
     } finally {
@@ -450,7 +458,7 @@ describe("engine", () => {
         // Edit the file and fire the watcher callback: model changes -> reload
         writeFileSync(file, JSON.stringify({ rules: [{ model: { providerID: "Acme", modelID: "fallback" } }] }));
         onChange();
-        await new Promise((resolve) => setTimeout(resolve, 20));
+        await waitFor(() => reloads === 1);
         expect(reloads).toBe(1);
         expect(engine.currentModel()?.modelID).toBe("fallback");
         // Dispose cancels timers and clears the selection
@@ -543,7 +551,7 @@ describe("engine", () => {
         rmSync(file);
         now = new Date(Date.UTC(2026, 0, 6, 4, 0));
         timers.fireBoundary();
-        await new Promise((resolve) => setTimeout(resolve, 30));
+        await waitFor(() => engine.status().error?.includes("Schedule file not found") === true);
         expect(engine.currentModel()?.modelID).toBe("peak");
         expect(engine.status().error).toContain("Schedule file not found");
         expect(timers.boundary()).toBeDefined();
@@ -663,7 +671,7 @@ describe("engine", () => {
         expect(watched.has(join(dir, "cn.jsonc"))).toBe(true);
         writeFileSync(join(dir, "cn.jsonc"), JSON.stringify(["2026-01-07"]));
         watched.get(join(dir, "cn.jsonc"))?.();
-        await new Promise((resolve) => setTimeout(resolve, 30));
+        await waitFor(() => engine.currentModel()?.modelID === "fallback");
         expect(engine.currentModel()?.modelID).toBe("fallback");
       } finally {
         engine.dispose();

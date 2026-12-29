@@ -319,7 +319,8 @@ describe("holidays", () => {
     const urls: string[] = [];
     const fetchImpl = (async (url: string) => {
       urls.push(String(url));
-      if (String(url).includes("raw.githubusercontent.com")) return jsonResponse({}, 502);
+      const parsed = new URL(String(url));
+      if (parsed.hostname === "raw.githubusercontent.com") return jsonResponse({}, 502);
       return jsonResponse({ year: 2027, days: [{ date: "2027-01-01", isOffDay: true }] });
     }) as unknown as typeof fetch;
     const result = await fetchHolidayCn(2027, fetchImpl);

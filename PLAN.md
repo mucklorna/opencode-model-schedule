@@ -4,7 +4,7 @@
 
 Метод: Plan-Driven. Цель — новый пакет с нетривиальным движком расписаний (окна, дни недели, пояса, праздники); артефакт-план до кода.
 
-Статус: реализовано 28.12.2026 (server + RPC + TUI + GUI). Актуальные проверки: `bun test` — все тесты проходят, покрытие ≥ 90% строк/функций, `bun run typecheck` и `bun run typecheck:gui` — 0 ошибок. Ручные шаги по публикации остаются вне кода (см. «Открытые ручные шаги»).
+Статус: актуально на 29.12.2026 — опубликована версия **1.2.1** (npm `latest`, тег `v1.2.1`, GitHub Release `v1.2.1`). Реализовано: server + RPC + TUI + Desktop GUI, человекочитаемый статус и расписание, дружественные ошибки файла, скриншоты и установка из консоли. Проверки: `bun test` — 185 тестов, покрытие ~98% строк / ~98% функций (порог 0.9 по каждому файлу, `scripts/**` исключён), `bun run check` — 0 ошибок; CI (Linux + Windows), CodeQL и workflows-lint зелёные. Ручные шаги — см. «Открытые ручные шаги».
 
 ## Цель
 
@@ -21,7 +21,7 @@
 7. `fs.watch` — за каталогом файла расписания (на Windows редакторы сохраняют через rename). При ошибке чтения/парсинга сохраняется последний валидный снапшот.
 8. Имя пакета — `@mucklorna/opencode-model-schedule`, `id` плагина — `model-schedule`.
 9. Инфраструктура — по образцу `@mucklorna/opencode-env-loader`: Bun 1.4.5, `bun test`, `tsc --noEmit`, release-please (Conventional Commits), publish по тегу `v*` через npm trusted publishing (OIDC), cosign + GitHub attestation, MIT, CI на win + linux.
-10. Каталог считается не-git; репозиторий GitHub `mucklorna/opencode-model-schedule` и Trusted Publisher на npm — ручные шаги до публикации.
+10. Каталог создавался как не-git; позже заведён GitHub-репозиторий `mucklorna/opencode-model-schedule` и настроен npm Trusted Publisher (выполнено).
 
 ## Проверенные факты платформы (OpenCode 2.6.7, V2)
 
@@ -34,7 +34,7 @@
 - `Intl.DateTimeFormat` с `timeZone`: 11 520 вызовов `formatToParts` ≈ 17 мс. Достаточно для перебора минут и поиска границ.
 - Bun 1.4.5: `Bun.JSONC.parse` есть; для тестируемости и переносимости используется свой стриппер JSONC.
 - Nager.Date: `GET https://date.nager.at/api/v3/PublicHolidays/{year}/{CC}` без ключа. CN 2026 и 2027 — по 6 записей `global: true` (сокращённый список, календарь Госсовета в API неполон); `XX` → 404; год > 9999 или неверный формат → 400.
-- npm: `@mucklorna/opencode-model-schedule` свободен (404). Шаблон соседа: `bunfig.toml` с порогом покрытия, `release-please`, `publish.yml` с cosign/attest.
+- npm: `@mucklorna/opencode-model-schedule` на момент планирования был свободен (404); сейчас опубликованы `1.0.0`, `1.0.1`, `1.1.0`, `1.2.1` (`latest`), старый `1.2.0` ожидает unpublish. Шаблон соседа: `bunfig.toml` с порогом покрытия, `release-please`, `publish.yml` с cosign/attest.
 
 ## Модель правил (ядро дизайна)
 
@@ -148,51 +148,67 @@
 
 ```
 opencode-model-schedule/
+- AGENTS.md             # инструкции и память для агентов
+- PLAN.md               # план v4, отклонения, риски, текущее состояние
 - package.json          # @mucklorna/opencode-model-schedule, type: module, exports "." -> ./src/index.ts
-- tsconfig.json         # как в env-loader
-- bunfig.toml           # тесты + порог покрытия (старт 90%)
+- tsconfig.json         # strict TypeScript
+- bunfig.toml           # тесты + порог покрытия lines/functions = 0.9 (по каждому файлу)
 - .editorconfig
 - .gitattributes
 - .gitignore
+- .gitmessage
+- .githooks/prepare-commit-msg
 - LICENSE               # MIT
 - README.md
 - CHANGELOG.md          # Keep a Changelog
 - release-please-config.json
 - .release-please-manifest.json
+- scripts/
+  - check-commit.mjs    # проверка conventional-заголовков
+  - release-notes.mjs   # заметки релиза из CHANGELOG
+- docs/
+  - ARCHITECTURE.md
+  - screenshots/        # desktop-active/setup-needed/invalid-json/invalid-rules.png
 - gui/
-  - plugin.toml         # GUI-манифест (server-rpc, entry init.ts, id model-schedule)
-  - init.ts             # панель «Model Schedule» + кнопка Refresh + команда mod+alt+s /schedule
+  - plugin.toml         # GUI-манифест (server-rpc, contract 1.22, entry init.ts, id model-schedule)
+  - init.ts             # панель «Model Schedule»: badge, callout, schedule, Refresh; mod+alt+s / /schedule
   - tsconfig.json       # extends @opencode/plugin/gui-experimental/tsconfig.json
 - src/
-  - parse.ts            # parseSchedule(text, diagnostics) -> Schedule; нормализация окон/дней/tz/dates/file
-  - jsonc.ts            # stripJsonc(text) -> string
+  - parse.ts            # parseSchedule(text, sourceFile?) -> Schedule; нормализация окон/дней/tz/dates/file
+  - jsonc.ts            # stripJsonc, parseJsonc, parseJsoncFriendly
+  - describe.ts         # describeWhen, describeSchedule — человекочитаемое расписание
   - match.ts            # pickModel, zonedParts, zonedWallToUtc, nextBoundary (чистые)
-  - holidays.ts         # HolidayIndex, кэш, Nager-клиент (инжектируемые fetch/каталоги/часы), override-файлы
-  - scheduleFile.ts     # readSchedule, watchDirectory (debounce 500), last-known-good
-  - options.ts          # normalizeOptions(ctx.options), ResolvedOptions
-  - engine.ts           # сборка снапшота, валидация моделей, планировщик, status/onStatus, RPC-хук
+  - holidays.ts         # HolidayIndex, кэш, Nager-клиент + holiday-cn для CN, override-файлы
+  - scheduleFile.ts     # watchFile (debounce 500, ошибки watcher игнорируются)
+  - options.ts          # normalizeOptions(ctx.options, ...), ResolvedOptions
+  - engine.ts           # сборка снапшота, валидация моделей, планировщик, status/issues, RPC-хук
   - diagnostics.ts      # формат `model-schedule: …`
-  - status.ts           # ScheduleStatus (чистый тип для RPC/TUI/GUI)
+  - status.ts           # ScheduleStatus, ScheduleRuleSummary, StatusIssue, issueHint
   - rpc.ts              # ModelSchedule = Rpc.define({ methods: status, refresh, events: updated })
-  - tui.ts              # TUI-часть: `/schedule` (алиас `/ms`) + warning-тосты
+  - tui.ts              # TUI-часть: `/schedule` (алиас `/ms`), statusLines, warning-тосты
+  - wiring.ts           # makeValidator(ctx)
+  - types.ts            # Day, MinuteWindow, When, Rule, Schedule, ParseError/ParseResult
   - index.ts            # defineModelSchedule(deps) + default export; Plugin.define({ id: "model-schedule", setup })
 - test/
-  - jsonc.test.ts
-  - parse.test.ts
-  - match.test.ts
-  - match-extra.test.ts
-  - holidays.test.ts
-  - options.test.ts
+  - commit-message.test.ts
+  - defaults.test.ts
+  - describe.test.ts
+  - diagnostics.test.ts
   - engine.test.ts
   - events.test.ts
-  - rpc-wiring.test.ts
-  - tui.test.ts
   - gui.test.ts
-  - workflows.test.ts
-  - wiring.test.ts
+  - holidays.test.ts
+  - jsonc.test.ts
+  - match-extra.test.ts
+  - match.test.ts
+  - options.test.ts
+  - parse.test.ts
+  - rpc-wiring.test.ts
+  - status.test.ts
+  - tui.test.ts
   - wiring-validation.test.ts
-  - diagnostics.test.ts
-  - defaults.test.ts
+  - wiring.test.ts
+  - workflows.test.ts
 ```
 
 Ключевое: `match.ts` — чистые функции от `(now: Date, rules, holidays)`. Часовые пояса — только `Intl.DateTimeFormat` с `timeZone`; без luxon/date-fns-tz.
@@ -207,20 +223,28 @@ opencode-model-schedule/
 - Добавлены `src/status.ts` (`ScheduleStatus`), `src/rpc.ts`, `src/tui.ts`, `gui/` (GUI-манифест и панель), `test/workflows.test.ts` (инварианты CI/release-конфига).
 - Диагностики в статусе пересобираются каждый refresh; в лог каждая печатается один раз и снова — только если проблема исчезла и вернулась. Если после валидного расписания файл сломан или все правила стали невалидными, сохраняется last-known-good, а ошибка видна в `error`/`warnings`.
 - Переименование проекта: `opencode-model-schedule` (пакет, каталог, id `model-schedule`, RPC/GUI id, файл `model-schedule.jsonc`, префикс логов `model-schedule:`).
+- `1.0.1`: audit-исправления (перевзвод watcher при появлении каталога, публикация статуса, удаление мёртвого кода, экспорт типов).
+- `1.1.0`: для `country: "CN"` при ошибке Nager.Date добавлен фолбэк на `NateScarlet/holiday-cn` (raw GitHub → jsDelivr, только `isOffDay: true`).
+- `1.2.0`: дружественные ошибки файла расписания (`file-missing`, `file-unreadable`, `invalid-json`, `invalid-schedule`, `no-valid-rules`, `refresh-failed`), структурированные `issues`/`state`/`lastGoodKept`, подсказки `issueHint`/GUI `HINTS`, `parseJsoncFriendly`, современная GUI-панель (badge, callout, mono-путь, Refresh), `describeSchedule` — человекочитаемые правила в статусе и блок `SCHEDULE` в TUI/GUI, компактные TUI-строки.
+- `1.2.1`: скриншоты в `docs/screenshots/` и раздел Screenshots в README, установка из консоли (`opencode plugin add @mucklorna/opencode-model-schedule`), актуализация покрытия; релиз `1.2.1` выпущен вручную (`chore(release): 1.2.1`) после переписывания истории и пересоздания `v1.2.0`.
+- `nextBoundary` возвращает `undefined` при отсутствии смены; `describeSchedule` не входит в горячий путь transform — вызывается только при формировании статуса.
 
 ## Контракты
 
 ```ts
 interface ModelRef { providerID: string; modelID: string }
 interface HolidaysCond { country: string; mode: "include" | "exclude"; dates?: string[]; file?: string }
-interface When { tz?: string; windows?: string[]; days?: Day[]; holidays?: HolidaysCond; dateRange?: { from: string; to: string } }
-interface Rule { when?: When; model: ModelRef }
+interface MinuteWindow { start: number; end: number }
+interface When { tz?: string; windows?: MinuteWindow[]; days?: Day[]; holidays?: HolidaysCond; dateRange?: { from: string; to: string } }
+interface Rule { when?: When; model: ModelRef; index: number; sourceFile?: string }
 interface HolidayIndex { hasHoliday(country: string, date: string): boolean | undefined }
+interface ScheduleRuleSummary { index: number; when: string; providerID: string; modelID: string; active: boolean }
 
 function pickModel(now: Date, rules: Rule[], holidays: HolidayIndex): { model: ModelRef; ruleIndex: number } | undefined
-function nextBoundary(now: Date, rules: Rule[], holidays: HolidayIndex): Date
-function zonedParts(now: Date, tz: string): { minutesOfDay: number; weekday: Day; date: string }
+function nextBoundary(now: Date, rules: Rule[], holidays?: HolidayIndex, maxMinutes?: number): Date | undefined
+function zonedParts(now: Date, tz?: string): ZonedParts
 function zonedWallToUtc(y: number, m: number, d: number, h: number, min: number, tz: string): Date
+function describeSchedule(rules: Rule[], activeRuleIndex?: number): ScheduleRuleSummary[]
 ```
 
 Transform engine регистрирует один раз: `ctx.model.transform(editor => { const m = latest.model; if (m) editor.default.set(m.providerID, m.modelID) })`, `latest` — синхронно доступный снапшот (обычно один и тот же на все переигранные вызовы до следующего обновления).
@@ -278,7 +302,7 @@ Transform engine регистрирует один раз: `ctx.model.transform(
 
 Каналы работают с одним пакетом:
 
-1. npm — основной: `@mucklorna/opencode-model-schedule`, подключение строкой или объектом с `options`; версия пинится (`@mucklorna/opencode-model-schedule@1.0.0`).
+1. npm — основной: `@mucklorna/opencode-model-schedule`, подключение строкой или объектом с `options`; версия пинится (`@mucklorna/opencode-model-schedule@1.2.1`).
 2. GitHub — `github:mucklorna/opencode-model-schedule` или git+https; тег = версия; канал для ранних версий и anti-npm.
 3. Локальная папка — dev-цикл: `./opencode-model-schedule` или абсолютный путь; правки подхватываются на лету.
 
@@ -296,8 +320,19 @@ Transform engine регистрирует один раз: `ctx.model.transform(
 - Время в пути: смена таймслота по таймеру точная; если процесс спал — heartbeat догонит в пределах `intervalMinutes`.
 - Часовой пояс правил задаётся явно (UTC в примере) — не полагаться на локальную зону машины.
 
+## Текущее состояние (29.12.2026)
+
+- Версия: `1.2.1` (`package.json`, `.release-please-manifest.json`, `gui/plugin.toml`; GUI-контракт 1.22). npm `latest` — `1.2.1`; GitHub Releases: `v1.2.1` (latest) и `v1.2.0`; теги: `v1.0.0`, `v1.0.1`, `v1.1.0`, `v1.2.0`, `v1.2.1`.
+- Проверки: `bun test` — 185 тестов, покрытие ~98.35% строк / ~97.89% функций (порог `lines = 0.9, functions = 0.9` проверяется по каждому файлу; `scripts/**` исключён); `bun run check` зелёный; `bun test --coverage` — exit 0. CI (Linux + Windows), CodeQL и workflows-lint зелёные, открытых PR и лишних веток нет.
+- Безопасность: Dependency Graph и Dependabot alerts включены (`PUT /repos/.../vulnerability-alerts`), `dependency-review` в PR работает (compare возвращает `[]`). CodeQL alert #1 (`js/incomplete-url-substring-sanitization` в `test/holidays.test.ts`) исправлен в `eaae59d` сравнением `new URL(...).hostname`; PR #7 / ветка `alert-autofix-1` закрыты и удалены.
+- История и релизы: `main` переписан (force-push) — старый docs-коммит со скриншотами удалён из `main` и тегов; `v1.2.0` и GitHub Release пересозданы на чистой истории, затем выпущен `1.2.1`. Старые SHA могут оставаться в кэше GitHub API (purge — через GitHub Support).
+- npm: старый tarball `1.2.0` ещё доступен в реестре и требует ручного `npm unpublish` с 2FA; `latest` уже `1.2.1`.
+- Документация: в README есть раздел Screenshots (`docs/screenshots/` — 4 состояния GUI), пример TUI `/schedule` и установка из консоли (`opencode plugin add @mucklorna/opencode-model-schedule`); `AGENTS.md` содержит правила и ссылки на память проекта.
+
 ## Открытые ручные шаги
 
-- Создать GitHub-репозиторий `mucklorna/opencode-model-schedule`.
-- Настроить npm Trusted Publisher для `publish.yml`.
-- Подтвердить стартовую версию `1.0.0` и порог покрытия 90% на старте (поднять после стабилизации).
+- `npm unpublish @mucklorna/opencode-model-schedule@1.2.0 --force` — требует 2FA; после этого в npm останется только актуальная `1.2.1`.
+- При необходимости — запросить в GitHub Support purge старых SHA после переписывания истории.
+- По желанию — поднять порог покрытия выше 90% после стабилизации.
+
+Выполнено: GitHub-репозиторий `mucklorna/opencode-model-schedule` создан; npm Trusted Publisher для `publish.yml` настроен; выпущены версии `1.0.0`, `1.0.1`, `1.1.0`, `1.2.0` (пересоздан) и `1.2.1`.

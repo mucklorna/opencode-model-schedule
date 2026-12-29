@@ -101,7 +101,7 @@ How matching works:
 - `windows` are half-open: `01:00-04:00` matches from 01:00:00 up to but not including 04:00:00. A window crossing midnight (`22:00-02:00`) matches both sides of midnight. Empty windows (`05:00-05:00`) are rejected.
 - `days` are checked against the local date of the current moment in `tz`, not the day the window started. So `22:00-02:00` with `days: ["Fri"]` matches Friday 22:00–24:00 and Friday 00:00–02:00, but not Saturday 00:00–02:00 — list both `Fri` and `Sat` for "Friday night".
 - `dateRange` is inclusive on both ends, using the local date in `tz`.
-- `model` is `{ providerID, modelID }`, using the IDs OpenCode shows for the provider and the model in `opencode.json`. `variant` is not supported in this version: a rule with `variant` is skipped with a warning, because the default model API cannot carry a variant.
+- `model` is `{ providerID, modelID }`: **both fields are required**. Use the provider and model IDs OpenCode shows in `opencode.json`; a bare model id or a `"provider/model"` string is not accepted. `variant` is not supported in this version: a rule with `variant` is skipped with a warning, because the default model API cannot carry a variant.
 - Invalid rules (bad window, unknown day, bad time zone, missing model fields, unknown keys) are skipped with a warning; the rest of the schedule still applies.
 
 ## Holidays
